@@ -1,0 +1,377 @@
+{
+  "entities": {
+    "UserPreference": {
+      "title": "UserPreference",
+      "description": "Non-PII client preferences and regional settings for an authenticated Maison Shamima client.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Preferred display name."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "ar"],
+          "description": "Preferred storefront language."
+        },
+        "regionCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8,
+          "pattern": "^[A-Z]{2,8}$",
+          "description": "Selected shipping destination code."
+        },
+        "currencyCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 3,
+          "enum": ["USD", "AED", "SAR", "QAR", "KWD", "GBP", "EUR", "INR", "AUD"],
+          "description": "Selected display currency code."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "language", "regionCode", "currencyCode", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII record containing client contact and shipping details accessible exclusively to the owner or verified admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "fullName": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Client full name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Client email address."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Client phone or WhatsApp number."
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Client shipping country."
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Client delivery address."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["uid", "fullName", "email", "phone", "country", "address", "updatedAt"]
+    },
+    "WishlistItem": {
+      "title": "WishlistItem",
+      "description": "Saved luxury abaya creation bookmarked by an authenticated client.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "productSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Catalog slug of the saved abaya."
+        },
+        "addedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when saved."
+        }
+      },
+      "required": ["uid", "productSlug", "addedAt"]
+    },
+    "BagItem": {
+      "title": "BagItem",
+      "description": "Persisted couture shopping bag line item including shade, size, quantity, and bespoke notes.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Abaya product slug."
+        },
+        "size": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Selected abaya size."
+        },
+        "qty": {
+          "type": "integer",
+          "description": "Line item quantity (1-50)."
+        },
+        "colour": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Selected shade name."
+        },
+        "colourCode": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Hex colour code."
+        },
+        "garmentRegion": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Target garment region for AI preview."
+        },
+        "embellishment": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Embellishment preference."
+        },
+        "sleeve": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Sleeve preference."
+        },
+        "length": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Length preference."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Customisation notes."
+        },
+        "previewReference": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Optional AI colour preview reference ID."
+        },
+        "isAiPreview": {
+          "type": "boolean",
+          "description": "Whether an AI fabric shade preview was attached."
+        },
+        "isCustomColourRequest": {
+          "type": "boolean",
+          "description": "Whether the shade is a bespoke dye request."
+        },
+        "requiresConfirmation": {
+          "type": "boolean",
+          "description": "Whether atelier confirmation is required prior to production."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["uid", "slug", "size", "qty", "updatedAt"]
+    },
+    "ClientEnquiry": {
+      "title": "ClientEnquiry",
+      "description": "Authenticated client couture, bespoke, wholesale, or order enquiry persisted for tracking and Atelier follow-up.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique enquiry document ID."
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9\\-]+$",
+          "description": "Human-readable enquiry reference code."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the submitting client."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["bespoke", "contact", "order", "wholesale"],
+          "description": "Enquiry category."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["received", "in_review", "responded", "closed"],
+          "description": "Atelier workflow state."
+        },
+        "clientName": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Client name."
+        },
+        "clientEmail": {
+          "type": "string",
+          "maxLength": 254,
+          "description": "Client email."
+        },
+        "clientPhone": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Client phone or WhatsApp."
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Client country."
+        },
+        "garment": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Selected garment or service."
+        },
+        "occasion": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Occasion or subject."
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Client vision or enquiry notes."
+        },
+        "destination": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Shipping destination."
+        },
+        "subtotal": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Formatted USD subtotal for order enquiries."
+        },
+        "itemsSummary": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Summary of selected abaya items."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["id", "reference", "ownerUid", "kind", "status", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Designated Maison Shamima Atelier administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the administrator."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Granted administrative role."
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server grant timestamp."
+        }
+      },
+      "required": ["uid", "role", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserPreference"
+      },
+      "description": "Non-PII preference profile for each authenticated client."
+    },
+    "/users/{userId}/private/{infoId}": {
+      "schema": {
+        "$ref": "#/entities/UserPrivateInfo"
+      },
+      "description": "Isolated PII contact and shipping record owned by userId."
+    },
+    "/users/{userId}/wishlist/{productSlug}": {
+      "schema": {
+        "$ref": "#/entities/WishlistItem"
+      },
+      "description": "Client saved abaya creations."
+    },
+    "/users/{userId}/bag/{itemKey}": {
+      "schema": {
+        "$ref": "#/entities/BagItem"
+      },
+      "description": "Client persisted shopping bag line items."
+    },
+    "/enquiries/{enquiryId}": {
+      "schema": {
+        "$ref": "#/entities/ClientEnquiry"
+      },
+      "description": "Authenticated client bespoke, contact, wholesale, and order enquiries."
+    },
+    "/admins/{userId}": {
+      "schema": {
+        "$ref": "#/entities/AdminRecord"
+      },
+      "description": "Read-only admin role lookup documents."
+    }
+  }
+}

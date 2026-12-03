@@ -1,0 +1,277 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdminEmail() {
+      return isVerifiedUser() && request.auth.token.email == 'alishershaikh223344@gmail.com';
+    }
+
+    function isAdmin() {
+      return isAdminEmail() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // 3. Entity Validation Blueprints (Synchronized with firebase-blueprint.json)
+    function isValidUserPreference(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'language', 'regionCode', 'currencyCode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'language', 'regionCode', 'currencyCode', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() <= 150
+        && data.language is string
+        && (data.language == 'en' || data.language == 'ar')
+        && data.regionCode is string
+        && data.regionCode.size() >= 2
+        && data.regionCode.size() <= 8
+        && data.regionCode.matches('^[A-Z]{2,8}$')
+        && data.currencyCode is string
+        && data.currencyCode.size() == 3
+        && data.currencyCode in ['USD', 'AED', 'SAR', 'QAR', 'KWD', 'GBP', 'EUR', 'INR', 'AUD']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'phone', 'country', 'address', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'email', 'phone', 'country', 'address', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.fullName is string
+        && data.fullName.size() <= 150
+        && data.email is string
+        && data.email.size() <= 254
+        && data.phone is string
+        && data.phone.size() <= 150
+        && data.country is string
+        && data.country.size() <= 150
+        && data.address is string
+        && data.address.size() <= 1000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWishlistItem(data, userId, productSlug) {
+      return data.keys().hasAll(['uid', 'productSlug', 'addedAt'])
+        && data.keys().hasOnly(['uid', 'productSlug', 'addedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.productSlug is string
+        && data.productSlug == productSlug
+        && isValidId(data.productSlug)
+        && data.addedAt is timestamp;
+    }
+
+    function isValidBagItem(data, userId) {
+      return data.keys().hasAll(['uid', 'slug', 'size', 'qty', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'slug', 'size', 'qty', 'colour', 'colourCode', 'garmentRegion',
+          'embellishment', 'sleeve', 'length', 'notes', 'previewReference',
+          'isAiPreview', 'isCustomColourRequest', 'requiresConfirmation', 'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.slug is string
+        && isValidId(data.slug)
+        && data.size is string
+        && data.size.size() >= 1
+        && data.size.size() <= 32
+        && data.qty is int
+        && data.qty >= 1
+        && data.qty <= 50
+        && (!('colour' in data) || (data.colour is string && data.colour.size() <= 80))
+        && (!('colourCode' in data) || (data.colourCode is string && data.colourCode.size() <= 32))
+        && (!('garmentRegion' in data) || (data.garmentRegion is string && data.garmentRegion.size() <= 40))
+        && (!('embellishment' in data) || (data.embellishment is string && data.embellishment.size() <= 120))
+        && (!('sleeve' in data) || (data.sleeve is string && data.sleeve.size() <= 120))
+        && (!('length' in data) || (data.length is string && data.length.size() <= 120))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && (!('previewReference' in data) || (data.previewReference is string && data.previewReference.size() <= 64))
+        && (!('isAiPreview' in data) || data.isAiPreview is bool)
+        && (!('isCustomColourRequest' in data) || data.isCustomColourRequest is bool)
+        && (!('requiresConfirmation' in data) || data.requiresConfirmation is bool)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClientEnquiry(data, enquiryId) {
+      return data.keys().hasAll(['id', 'reference', 'ownerUid', 'kind', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'reference', 'ownerUid', 'kind', 'status', 'clientName', 'clientEmail',
+          'clientPhone', 'country', 'garment', 'occasion', 'message', 'destination',
+          'subtotal', 'itemsSummary', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string
+        && data.id == enquiryId
+        && isValidId(data.id)
+        && data.reference is string
+        && data.reference.size() >= 4
+        && data.reference.size() <= 40
+        && data.reference.matches('^[A-Z0-9\\-]+$')
+        && data.ownerUid is string
+        && isValidId(data.ownerUid)
+        && data.kind in ['bespoke', 'contact', 'order', 'wholesale']
+        && data.status in ['received', 'in_review', 'responded', 'closed']
+        && (!('clientName' in data) || (data.clientName is string && data.clientName.size() <= 150))
+        && (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 254))
+        && (!('clientPhone' in data) || (data.clientPhone is string && data.clientPhone.size() <= 150))
+        && (!('country' in data) || (data.country is string && data.country.size() <= 150))
+        && (!('garment' in data) || (data.garment is string && data.garment.size() <= 200))
+        && (!('occasion' in data) || (data.occasion is string && data.occasion.size() <= 200))
+        && (!('message' in data) || (data.message is string && data.message.size() <= 2000))
+        && (!('destination' in data) || (data.destination is string && data.destination.size() <= 150))
+        && (!('subtotal' in data) || (data.subtotal is string && data.subtotal.size() <= 64))
+        && (!('itemsSummary' in data) || (data.itemsSummary is string && data.itemsSummary.size() <= 2000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules (Ordered: Auth -> Static Validation -> Relational Checks)
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdminEmail();
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPreference(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserPreference(incoming(), userId)
+        && isOwner(userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'language', 'regionCode', 'currencyCode', 'updatedAt']);
+      allow delete: if false;
+
+      match /private/{infoId} {
+        allow get: if isVerifiedUser() && isValidId(userId) && isValidId(infoId) && infoId == 'info' && (request.auth.uid == userId || isAdmin());
+        allow list: if false;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(infoId)
+          && infoId == 'info'
+          && isOwner(userId)
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(infoId)
+          && infoId == 'info'
+          && isValidUserPrivateInfo(incoming(), userId)
+          && isOwner(userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'country', 'address', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /wishlist/{productSlug} {
+        allow get: if isVerifiedUser() && isValidId(userId) && isValidId(productSlug) && isOwner(userId);
+        allow list: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(productSlug)
+          && isOwner(userId)
+          && isValidWishlistItem(incoming(), userId, productSlug)
+          && incoming().addedAt == request.time;
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(productSlug) && isOwner(userId);
+      }
+
+      match /bag/{itemKey} {
+        allow get: if isVerifiedUser() && isValidId(userId) && isValidId(itemKey) && isOwner(userId);
+        allow list: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(itemKey)
+          && isOwner(userId)
+          && isValidBagItem(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(itemKey)
+          && isValidBagItem(incoming(), userId)
+          && isOwner(userId)
+          && incoming().uid == existing().uid
+          && incoming().slug == existing().slug
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'size', 'qty', 'colour', 'colourCode', 'garmentRegion',
+            'embellishment', 'sleeve', 'length', 'notes', 'previewReference',
+            'isAiPreview', 'isCustomColourRequest', 'requiresConfirmation', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(itemKey) && isOwner(userId);
+      }
+    }
+
+    match /enquiries/{enquiryId} {
+      allow get: if isVerifiedUser()
+        && isValidId(enquiryId)
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser()
+        && (resource.data.ownerUid == request.auth.uid || isAdminEmail());
+      allow create: if isVerifiedUser()
+        && isValidId(enquiryId)
+        && isValidClientEnquiry(incoming(), enquiryId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status == 'received'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(enquiryId)
+        && isValidClientEnquiry(incoming(), enquiryId)
+        && (existing().status != 'closed' || isAdmin())
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().reference == existing().reference
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().kind == existing().kind
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /admins/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdminEmail());
+      allow list: if isAdminEmail();
+      allow create, update, delete: if false;
+    }
+  }
+}

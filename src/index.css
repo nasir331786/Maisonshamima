@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+@theme {
+  --color-obsidian: #14120F;
+  --color-royal-champagne: #C2A477;
+  --color-pearl-ivory: #F8F4EC;
+  --color-antique-bronze: #806747;
+  --color-champagne-silk: #E8DCC8;
+  --color-espresso-noir: #29211C;
+  --color-soft-platinum: #D4D0C8;
+  --color-muted-rose-beige: #B9A093;
+
+  --font-display: "Cormorant Garamond", "Noto Naskh Arabic", Georgia, serif;
+  --font-sans: "Manrope", "Noto Naskh Arabic", system-ui, -apple-system, sans-serif;
+  --font-arabic: "Noto Naskh Arabic", "Cormorant Garamond", serif;
+}
+
+:root {
+  --obsidian: #14120F;
+  --royal-champagne: #C2A477;
+  --pearl-ivory: #F8F4EC;
+  --antique-bronze: #806747;
+  --champagne-silk: #E8DCC8;
+  --espresso-noir: #29211C;
+  --soft-platinum: #D4D0C8;
+  --muted-rose-beige: #B9A093;
+
+  --overlay-hero: linear-gradient(
+    to top,
+    rgba(20, 18, 15, 0.86) 0%,
+    rgba(20, 18, 15, 0.36) 54%,
+    rgba(20, 18, 15, 0.44) 100%
+  );
+  --overlay-card: linear-gradient(
+    to top,
+    rgba(20, 18, 15, 0.8) 0%,
+    rgba(20, 18, 15, 0.16) 52%,
+    transparent 100%
+  );
+}
+
+@layer base {
+  html {
+    background-color: var(--pearl-ivory);
+    color: var(--obsidian);
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--pearl-ivory);
+    color: var(--obsidian);
+    overflow-x: hidden;
+    line-height: 1.65;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+
+  [dir="rtl"] h1,
+  [dir="rtl"] h2,
+  [dir="rtl"] h3,
+  [dir="rtl"] h4,
+  [dir="rtl"] .font-display {
+    font-family: var(--font-arabic);
+    letter-spacing: 0;
+  }
+
+  [dir="rtl"] body {
+    font-family: var(--font-arabic);
+  }
+
+  ::selection {
+    background-color: var(--royal-champagne);
+    color: var(--obsidian);
+  }
+
+  :focus-visible {
+    outline: 1.5px solid var(--royal-champagne);
+    outline-offset: 3px;
+  }
+}
+
+.eyebrow {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+
+[dir="rtl"] .eyebrow {
+  font-family: var(--font-arabic);
+  font-size: 0.8125rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.hairline {
+  height: 1px;
+  width: 3rem;
+  background-color: var(--royal-champagne);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
