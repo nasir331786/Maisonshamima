@@ -29,11 +29,24 @@ export function ProductCard({
   const saved = isWishlisted(product.slug);
   const compared = isCompared(product.slug);
 
-  const badgeLabel = product.badges.includes('Bestseller')
-    ? t('badgeBestseller')
-    : product.badges.includes('New')
-      ? t('badgeNew')
-      : null;
+  const isOutOfStock =
+    product.status === 'out_of_stock' ||
+    (typeof product.stockQty === 'number' && product.stockQty <= 0);
+  const regularUsd = product.regularPrice ?? product.price;
+  const hasSale =
+    typeof product.salePrice === 'number' &&
+    product.salePrice > 0 &&
+    product.salePrice < regularUsd;
+
+  const badgeLabel = isOutOfStock
+    ? 'Out of Stock'
+    : product.badges.includes('Exclusive') || product.isExclusive
+      ? 'Exclusive'
+      : product.badges.includes('Bestseller')
+        ? t('badgeBestseller')
+        : product.badges.includes('New')
+          ? t('badgeNew')
+          : null;
 
   const previewSwatches = product.fabricSwatches.slice(0, 6);
 
@@ -87,7 +100,7 @@ export function ProductCard({
           </Link>
 
           {badgeLabel && (
-            <span className="eyebrow pointer-events-none absolute start-3 top-3 border border-[#E8DCC8]/80 bg-[#F8F4EC]/92 px-2.5 py-1 text-[0.58rem] text-[#29211C]">
+            <span className="eyebrow pointer-events-none absolute start-3 top-3 border border-[#E8DCC8]/80 bg-[#F8F4EC]/92 px-2.5 py-1 text-[11px] text-[#29211C]">
               {badgeLabel}
             </span>
           )}
@@ -97,10 +110,10 @@ export function ProductCard({
               type="button"
               onClick={handleToggleSave}
               aria-label={saved ? t('unsaveCreation') : t('saveCreation')}
-              className="flex h-9 w-9 items-center justify-center bg-[#F8F4EC]/92 text-[#14120F] transition-colors duration-200 hover:bg-[#C2A477] hover:text-[#14120F] cursor-pointer"
+              className="flex h-11 w-11 md:h-10 md:w-10 items-center justify-center bg-[#F8F4EC]/92 text-[#14120F] transition-colors duration-200 hover:bg-[#C2A477] hover:text-[#14120F] cursor-pointer"
             >
               <Heart
-                className="h-3.5 w-3.5"
+                className="h-4 w-4"
                 strokeWidth={1.35}
                 fill={saved ? 'currentColor' : 'none'}
               />
@@ -112,20 +125,20 @@ export function ProductCard({
               aria-pressed={compared}
               aria-label={`${t('addToCompare')}: ${product.name}`}
               title={t('addToCompare')}
-              className={`flex h-9 w-9 items-center justify-center transition-colors duration-200 cursor-pointer ${
+              className={`flex h-11 w-11 md:h-10 md:w-10 items-center justify-center transition-colors duration-200 cursor-pointer ${
                 compared
                   ? 'bg-[#14120F] text-[#C2A477]'
                   : 'bg-[#F8F4EC]/92 text-[#14120F] hover:bg-[#C2A477] hover:text-[#14120F]'
               }`}
             >
-              <Layers className="h-3.5 w-3.5" strokeWidth={1.35} />
+              <Layers className="h-4 w-4" strokeWidth={1.35} />
             </button>
           </div>
 
           <button
             type="button"
             onClick={handleOpenQuick}
-            className="absolute inset-x-0 bottom-0 z-10 flex h-10 translate-y-full items-center justify-center bg-[#14120F]/92 px-3 text-[0.6rem] font-medium uppercase tracking-[0.2em] text-[#F8F4EC] transition-all duration-300 hover:bg-[#C2A477] hover:text-[#14120F] group-hover:translate-y-0 focus-visible:translate-y-0 cursor-pointer"
+            className="absolute inset-x-0 bottom-0 z-10 flex h-11 lg:h-10 translate-y-0 lg:translate-y-full items-center justify-center bg-[#14120F]/92 px-3 text-[11px] font-medium uppercase tracking-[0.18em] text-[#F8F4EC] transition-all duration-300 hover:bg-[#C2A477] hover:text-[#14120F] lg:group-hover:translate-y-0 focus-visible:translate-y-0 cursor-pointer"
           >
             {t('quickViewBuy')}
           </button>
@@ -147,23 +160,28 @@ export function ProductCard({
                 />
               ))}
               {product.fabricSwatches.length > previewSwatches.length && (
-                <span className="text-[0.6rem] tabular-nums text-[#806747]">
+                <span className="text-[11px] tabular-nums text-[#594630]">
                   +{product.fabricSwatches.length - previewSwatches.length}
                 </span>
               )}
             </div>
-            <p className="mt-1.5 text-[0.65rem] tracking-[0.14em] uppercase text-[#594630]">
-              {product.colour} · {product.fabricSwatches.length} Shades · XS / 52–XL / 60
+            <p className="mt-1.5 text-[11px] tracking-[0.12em] uppercase text-[#594630]">
+              {product.colour} · {product.fabricSwatches.length} Shades
             </p>
             <h3
-              className="mt-1.5 font-display text-xl leading-snug text-[#14120F] transition-colors duration-300 group-hover:text-[#806747]"
+              className="mt-1.5 line-clamp-2 min-h-[2.75rem] font-display text-xl leading-snug text-[#14120F] transition-colors duration-300 group-hover:text-[#594630]"
               dir="ltr"
             >
               {product.name}
             </h3>
           </div>
           <p className="mt-2 tabular-nums text-sm tracking-[0.14em] text-[#594630]">
-            {formatPrice(product.price)}
+            <span>{formatPrice(product.price)}</span>
+            {hasSale && (
+              <span className="ms-2 text-xs line-through opacity-60">
+                {formatPrice(regularUsd)}
+              </span>
+            )}
           </p>
         </Link>
       </article>

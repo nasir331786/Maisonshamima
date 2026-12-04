@@ -423,7 +423,7 @@ export function AtelierMotionSection({
                 <div className="min-w-0">
                   <p
                     className={`eyebrow truncate text-[0.58rem] ${
-                      isLight ? 'text-[#806747]' : 'text-[#C2A477]'
+                      isLight ? 'text-[#594630]' : 'text-[#C2A477]'
                     }`}
                   >
                     {activeFilm.number} · {pick(activeFilm.shade)}
@@ -474,7 +474,7 @@ export function AtelierMotionSection({
 
               <p
                 className={`mt-1.5 px-1 text-[0.65rem] ${
-                  isLight ? 'text-[#806747]' : 'text-[#C2A477]/75'
+                  isLight ? 'text-[#594630]' : 'text-[#C2A477]/75'
                 }`}
               >
                 {t('swipeReelsHint')}
@@ -544,7 +544,7 @@ export function AtelierMotionSection({
 
                     <div
                       className={`mt-2.5 flex items-baseline gap-1.5 px-0.5 text-[0.62rem] ${
-                        isLight ? 'text-[#806747]' : 'text-[#C2A477]'
+                        isLight ? 'text-[#594630]' : 'text-[#C2A477]'
                       }`}
                     >
                       <span className="tabular-nums">{film.number}</span>

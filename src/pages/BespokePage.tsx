@@ -47,7 +47,7 @@ export function BespokePage() {
 
       <section className="mx-auto max-w-4xl px-6 py-20 md:py-24">
         <Reveal>
-          <p className="eyebrow text-center text-[#806747]">{t('bespokeCta')}</p>
+          <p className="eyebrow text-center text-[#594630]">{t('bespokeCta')}</p>
           <div className="hairline mx-auto mt-5 mb-10" />
 
           {/* Interactive Bespoke Service Buttons */}

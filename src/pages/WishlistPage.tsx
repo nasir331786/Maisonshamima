@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { getProductBySlug, PRODUCTS, type Product } from '../data/catalog';
+import { type Product } from '../data/catalog';
 import { useLang } from '../context/LanguageContext';
 import { useStore } from '../context/StoreContext';
 import { luxButtonClass, PageHero, SectionHeading } from '../components/Motion';
@@ -8,10 +8,10 @@ import { ProductCard } from '../components/ProductCard';
 
 export function WishlistPage() {
   const { t } = useLang();
-  const { wishlist, recentlyViewed } = useStore();
-  const savedProducts = PRODUCTS.filter((p) => wishlist.includes(p.slug));
+  const { wishlist, recentlyViewed, catalogProducts, getProductBySlugLive } = useStore();
+  const savedProducts = catalogProducts.filter((p) => wishlist.includes(p.slug));
   const recentProducts = recentlyViewed
-    .map((s) => getProductBySlug(s))
+    .map((s) => getProductBySlugLive(s))
     .filter((p): p is Product => Boolean(p))
     .slice(0, 4);
 
@@ -22,7 +22,7 @@ export function WishlistPage() {
       <section className="mx-auto max-w-7xl px-6 pb-20 md:px-8">
         {savedProducts.length === 0 ? (
           <div className="py-8 text-center">
-            <p className="text-sm text-[#806747]">{t('savedEmpty')}</p>
+            <p className="text-sm text-[#594630]">{t('savedEmpty')}</p>
             <Link to="/shop" className={luxButtonClass('outline', 'mt-8')}>
               {t('ctaDiscover')}
             </Link>

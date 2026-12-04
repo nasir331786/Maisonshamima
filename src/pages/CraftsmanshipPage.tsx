@@ -1,4 +1,4 @@
-import React, { lazy, Suspense } from 'react';
+import React from 'react';
 import {
   CRAFTSMANSHIP_GALLERY,
   CRAFTSMANSHIP_MAIN_IMAGE,
@@ -9,10 +9,6 @@ import { LuxuryImage } from '../components/BrandWordmark';
 import { AtelierMotionSection } from '../components/AtelierMotionSection';
 import { CraftsmanshipFilmSection } from '../components/CraftsmanshipFilmSection';
 import { LuxButton, PageHero, Reveal, SilkCurtainReveal } from '../components/Motion';
-
-const LazyLuxury3DScene = lazy(() =>
-  import('../components/Luxury3DScene').then((m) => ({ default: m.Luxury3DScene }))
-);
 
 export function CraftsmanshipPage() {
   const { t, pick } = useLang();
@@ -54,31 +50,18 @@ export function CraftsmanshipPage() {
             </Reveal>
           ))}
 
-          {/* 3D Architectural Study Card (Code-split) */}
+          {/* 6th Balanced Editorial Craftsmanship Pillar */}
           <Reveal
             delay={400}
-            className="flex flex-col items-center justify-center border border-[#E8DCC8] bg-[#E8DCC8]/35 p-6"
+            className="border border-[#E8DCC8] bg-[#E8DCC8]/35 p-8 transition-colors duration-300 hover:border-[#C2A477]"
           >
-            <div className="h-52 w-full">
-              <Suspense
-                fallback={
-                  <div
-                    className="flex h-full w-full items-center justify-center bg-[#F8F4EC]/70 text-xs tracking-widest uppercase text-[#594630]"
-                    aria-hidden="true"
-                  >
-                    {t('atelierShowcaseLabel')}
-                  </div>
-                }
-              >
-                <LazyLuxury3DScene
-                  variant="atelier-arch"
-                  tone="light"
-                  className="h-full w-full"
-                />
-              </Suspense>
-            </div>
-            <p className="eyebrow mt-2 text-center text-[0.6rem] text-[#594630]">
-              {t('atelierShowcaseLabel')}
+            <p className="eyebrow text-[#594630]">06</p>
+            <h2 className="mt-3 font-display text-2xl text-[#14120F]">
+              {t('craftBespokeFinishTitle')}
+            </h2>
+            <div className="hairline my-4" />
+            <p className="text-sm leading-relaxed text-[#594630]">
+              {t('craftBespokeFinishBody')}
             </p>
           </Reveal>
         </div>

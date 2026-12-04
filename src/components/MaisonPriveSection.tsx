@@ -86,7 +86,7 @@ export function MaisonPriveSection() {
   const { whatsappConfig } = useStore();
 
   return (
-    <section className="relative overflow-hidden bg-[#14120F] py-24 text-[#F8F4EC] md:py-32">
+    <section className="relative overflow-hidden border-b border-[#C2A477]/20 bg-[#14120F] py-16 text-[#F8F4EC] md:py-20">
       <div className="mx-auto max-w-7xl px-6 md:px-8">
         <Reveal>
           <div className="flex flex-col items-center text-center">

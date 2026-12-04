@@ -189,30 +189,83 @@ export async function saveUserProfileToFirestore(
   const safeUid = sanitizeValidId(uid);
   const prefPath = `users/${safeUid}`;
   const piiPath = `users/${safeUid}/private/info`;
+  const prefRef = doc(db, 'users', safeUid);
+  const piiRef = doc(db, 'users', safeUid, 'private', 'info');
 
+  const safeDisplayName = sanitizeText(nextProfile.full_name, 150);
+  const safeLanguage = normalizeLanguage(nextProfile.language);
+  const safeRegion = normalizeRegionCode(regionCode);
+  const safeCurrency = normalizeCurrencyCode(currencyCode);
+
+  let prefExists = true;
   try {
-    await updateDoc(doc(db, 'users', safeUid), {
-      displayName: sanitizeText(nextProfile.full_name, 150),
-      language: normalizeLanguage(nextProfile.language),
-      regionCode: normalizeRegionCode(regionCode),
-      currencyCode: normalizeCurrencyCode(currencyCode),
-      updatedAt: serverTimestamp(),
-    });
+    const snap = await getDoc(prefRef);
+    prefExists = snap.exists();
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, prefPath);
+    handleFirestoreError(error, OperationType.GET, prefPath);
   }
 
   try {
-    await updateDoc(doc(db, 'users', safeUid, 'private', 'info'), {
-      fullName: sanitizeText(nextProfile.full_name, 150),
-      email: sanitizeText(nextProfile.email, 254),
-      phone: sanitizeText(nextProfile.phone, 150),
-      country: sanitizeText(nextProfile.country, 150),
-      address: sanitizeText(nextProfile.address, 1000),
-      updatedAt: serverTimestamp(),
-    });
+    if (prefExists) {
+      await updateDoc(prefRef, {
+        displayName: safeDisplayName,
+        language: safeLanguage,
+        regionCode: safeRegion,
+        currencyCode: safeCurrency,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(prefRef, {
+        uid: safeUid,
+        displayName: safeDisplayName,
+        language: safeLanguage,
+        regionCode: safeRegion,
+        currencyCode: safeCurrency,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, piiPath);
+    handleFirestoreError(error, prefExists ? OperationType.UPDATE : OperationType.CREATE, prefPath);
+  }
+
+  const safeFullName = sanitizeText(nextProfile.full_name, 150);
+  const safeEmail = sanitizeText(nextProfile.email, 254);
+  const safePhone = sanitizeText(nextProfile.phone, 150);
+  const safeCountry = sanitizeText(nextProfile.country, 150);
+  const safeAddress = sanitizeText(nextProfile.address, 1000);
+
+  let piiExists = true;
+  try {
+    const snap = await getDoc(piiRef);
+    piiExists = snap.exists();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, piiPath);
+  }
+
+  try {
+    if (piiExists) {
+      await updateDoc(piiRef, {
+        fullName: safeFullName,
+        email: safeEmail,
+        phone: safePhone,
+        country: safeCountry,
+        address: safeAddress,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(piiRef, {
+        uid: safeUid,
+        fullName: safeFullName,
+        email: safeEmail,
+        phone: safePhone,
+        country: safeCountry,
+        address: safeAddress,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, piiExists ? OperationType.UPDATE : OperationType.CREATE, piiPath);
   }
 }
 
@@ -223,14 +276,38 @@ export async function saveUserRegionPreferences(
 ): Promise<void> {
   const safeUid = sanitizeValidId(uid);
   const prefPath = `users/${safeUid}`;
+  const prefRef = doc(db, 'users', safeUid);
+  const safeRegion = normalizeRegionCode(regionCode);
+  const safeCurrency = normalizeCurrencyCode(currencyCode);
+
+  let prefExists = true;
   try {
-    await updateDoc(doc(db, 'users', safeUid), {
-      regionCode: normalizeRegionCode(regionCode),
-      currencyCode: normalizeCurrencyCode(currencyCode),
-      updatedAt: serverTimestamp(),
-    });
+    const snap = await getDoc(prefRef);
+    prefExists = snap.exists();
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, prefPath);
+    handleFirestoreError(error, OperationType.GET, prefPath);
+  }
+
+  try {
+    if (prefExists) {
+      await updateDoc(prefRef, {
+        regionCode: safeRegion,
+        currencyCode: safeCurrency,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(prefRef, {
+        uid: safeUid,
+        displayName: '',
+        language: 'en',
+        regionCode: safeRegion,
+        currencyCode: safeCurrency,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, prefExists ? OperationType.UPDATE : OperationType.CREATE, prefPath);
   }
 }
 
@@ -265,7 +342,7 @@ export async function addWishlistDoc(uid: string, productSlug: string): Promise<
       addedAt: serverTimestamp(),
     });
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 

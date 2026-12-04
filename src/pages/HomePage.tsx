@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Pause, Play } from 'lucide-react';
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
@@ -15,11 +15,8 @@ import {
   FABRIC_SWATCH_SHOWCASE,
   HERO_IMAGE,
   JOURNAL_STORIES,
-  PRODUCTS,
   SIGNATURE_SLUGS,
   STORY_ATELIER_IMAGE,
-  TESTIMONIALS,
-  getProductBySlug,
   type ColourFamily,
 } from '../data/catalog';
 import { useLang } from '../context/LanguageContext';
@@ -27,7 +24,7 @@ import { useStore } from '../context/StoreContext';
 import { BrandWordmark, LuxuryImage } from '../components/BrandWordmark';
 import { MaisonPriveSection } from '../components/MaisonPriveSection';
 import { AtelierMotionSection } from '../components/AtelierMotionSection';
-import { WorldOfMaisonSection } from '../components/WorldOfMaisonSection';
+import { CraftsmanshipFilmSection } from '../components/CraftsmanshipFilmSection';
 import {
   LuxButton,
   Reveal,
@@ -35,10 +32,6 @@ import {
   SilkCurtainReveal,
 } from '../components/Motion';
 import { ProductCard } from '../components/ProductCard';
-
-const LazyLuxury3DScene = lazy(() =>
-  import('../components/Luxury3DScene').then((m) => ({ default: m.Luxury3DScene }))
-);
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -48,7 +41,13 @@ const SHOWCASE_FAMILIES = COLOUR_FAMILIES.filter((fam) =>
 
 export function HomePage() {
   const { t, pick, lang } = useLang();
-  const { videoConfig, trackEvent } = useStore();
+  const {
+    videoConfig,
+    trackEvent,
+    catalogProducts,
+    getProductBySlugLive,
+    siteContent,
+  } = useStore();
   const reduced = useReducedMotion();
   const [fabricFamilyFilter, setFabricFamilyFilter] = useState<'ALL' | ColourFamily>('ALL');
   const [selectedFabricId, setSelectedFabricId] = useState<string>(
@@ -114,11 +113,12 @@ export function HomePage() {
       ? videoConfig.hero.mobileWebmUrl
       : videoConfig.hero.desktopWebmUrl;
 
+  const defaultHeroFallback = siteContent.hero.heroImage || HERO_IMAGE;
   const activeHeroPoster = selectedHeroItem?.posterUrl
     ? selectedHeroItem.posterUrl
     : isMobileViewport
-      ? videoConfig.hero.mobilePosterUrl || HERO_IMAGE
-      : videoConfig.hero.desktopPosterUrl || HERO_IMAGE;
+      ? videoConfig.hero.mobilePosterUrl || defaultHeroFallback
+      : videoConfig.hero.desktopPosterUrl || defaultHeroFallback;
 
   const showHeroVideo = Boolean(
     videoConfig.hero.enabled && !reduced && activeHeroMp4
@@ -135,11 +135,13 @@ export function HomePage() {
   };
 
   const heroStatementText =
-    lang === 'en' && videoConfig.hero.tagline
+    pick(siteContent.hero.statement) ||
+    (lang === 'en' && videoConfig.hero.tagline
       ? videoConfig.hero.tagline
-      : t('heroStatement');
+      : t('heroStatement'));
 
-  const newArrivals = PRODUCTS.filter((p) => p.badges.includes('New'))
+  const newArrivalsRaw = catalogProducts.filter((p) => p.badges.includes('New'));
+  const newArrivals = (newArrivalsRaw.length > 0 ? newArrivalsRaw : catalogProducts)
     .slice(-4)
     .reverse();
   const filteredFabrics =
@@ -230,13 +232,13 @@ export function HomePage() {
               className="mb-4"
             />
             <h1 className="mx-auto mt-2 max-w-4xl font-display text-4xl leading-[1.06] font-light sm:text-6xl md:text-7xl lg:text-[5rem]">
-              {t('heroTitle')}
+              {pick(siteContent.hero.title) || t('heroTitle')}
             </h1>
             <p className="mt-4 font-display text-xl italic text-[#C2A477] md:text-2xl rtl:not-italic">
               {heroStatementText}
             </p>
             <p className="mx-auto mt-3.5 max-w-xl text-sm leading-relaxed text-[#F8F4EC]/85">
-              {t('heroBody')}
+              {pick(siteContent.hero.body) || t('heroBody')}
             </p>
             <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">
               <LuxButton
@@ -246,7 +248,7 @@ export function HomePage() {
                   trackEvent('collection_click', { source: 'hero', target: '/shop' })
                 }
               >
-                {t('ctaDiscover')}
+                {pick(siteContent.hero.ctaDiscover) || t('ctaDiscover')}
               </LuxButton>
               <LuxButton
                 to="/bespoke"
@@ -255,36 +257,36 @@ export function HomePage() {
                   trackEvent('collection_click', { source: 'hero', target: '/bespoke' })
                 }
               >
-                {t('ctaBespoke')}
+                {pick(siteContent.hero.ctaBespoke) || t('ctaBespoke')}
               </LuxButton>
             </div>
           </Reveal>
         </div>
       </section>
 
-      {/* VIP ATELIER DISTINCTION BAR */}
+      {/* ATELIER DISTINCTION BAR */}
       <section className="border-b border-[#E8DCC8] bg-[#F8F4EC]">
         <div className="mx-auto grid max-w-7xl grid-cols-2 divide-x divide-y divide-[#E8DCC8] md:grid-cols-4 md:divide-y-0">
           <div className="px-6 py-5 text-center">
-            <p className="eyebrow text-[0.58rem] text-[#806747]">32-Shade Fabric Chart</p>
+            <p className="eyebrow text-[0.58rem] text-[#594630]">32-Shade Fabric Chart</p>
             <p className="mt-1 font-display text-base text-[#14120F]">
               Unified Across Every Abaya
             </p>
           </div>
           <div className="px-6 py-5 text-center">
-            <p className="eyebrow text-[0.58rem] text-[#806747]">Gulf Tailored Sizing</p>
+            <p className="eyebrow text-[0.58rem] text-[#594630]">Gulf Tailored Sizing</p>
             <p className="mt-1 font-display text-base text-[#14120F]">
               XS / 52 Through XL / 60
             </p>
           </div>
           <div className="px-6 py-5 text-center">
-            <p className="eyebrow text-[0.58rem] text-[#806747]">Direct Website Orders</p>
+            <p className="eyebrow text-[0.58rem] text-[#594630]">Direct Website Orders</p>
             <p className="mt-1 font-display text-base text-[#14120F]">
               Instant Express Checkout
             </p>
           </div>
           <div className="px-6 py-5 text-center">
-            <p className="eyebrow text-[0.58rem] text-[#806747]">Complimentary Courier</p>
+            <p className="eyebrow text-[0.58rem] text-[#594630]">Complimentary Courier</p>
             <p className="mt-1 font-display text-base text-[#14120F]">
               Worldwide Insured Delivery
             </p>
@@ -292,19 +294,40 @@ export function HomePage() {
         </div>
       </section>
 
+      {siteContent.promotionalBanner.enabled && (
+        <section className="border-b border-[#C2A477]/35 bg-[#14120F] px-6 py-6 text-center text-[#F8F4EC]">
+          <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-4 md:flex-row md:text-start">
+            <div>
+              <p className="eyebrow text-[0.58rem] text-[#C2A477]">
+                {pick(siteContent.promotionalBanner.eyebrow)}
+              </p>
+              <p className="mt-1 font-display text-xl text-[#F8F4EC]">
+                {pick(siteContent.promotionalBanner.headline)}
+              </p>
+              <p className="mt-1 text-xs text-[#E8DCC8]/80">
+                {pick(siteContent.promotionalBanner.body)}
+              </p>
+            </div>
+            <LuxButton to={siteContent.promotionalBanner.ctaLink || '/shop'} variant="light" className="shrink-0">
+              {pick(siteContent.promotionalBanner.ctaLabel) || t('ctaDiscover')}
+            </LuxButton>
+          </div>
+        </section>
+      )}
+
       {/* 2. NEW ARRIVALS */}
-      <section className="mx-auto max-w-7xl px-6 py-20 md:px-8 md:py-28">
+      <section className="mx-auto max-w-7xl px-6 py-14 md:px-8 md:py-20">
         <Reveal>
           <SectionHeading label={t('justArrived')} title={t('newArrivals')} />
         </Reveal>
-        <div className="mt-14 grid grid-cols-2 gap-x-5 gap-y-12 md:gap-x-8 lg:grid-cols-4">
+        <div className="mt-10 md:mt-12 grid grid-cols-2 gap-x-5 gap-y-10 md:gap-x-8 lg:grid-cols-4">
           {newArrivals.map((product, idx) => (
             <Reveal key={product.slug} delay={idx * 95}>
               <ProductCard product={product} priority={idx < 2} />
             </Reveal>
           ))}
         </div>
-        <div className="mt-14 text-center">
+        <div className="mt-12 text-center">
           <LuxButton to="/new-arrivals" variant="outline">
             {t('viewAll')}
           </LuxButton>
@@ -312,18 +335,17 @@ export function HomePage() {
       </section>
 
       {/* 3. COLLECTIONS SHOWCASE + STREAMLINED COUTURE CHAPTER INDEX */}
-      <section className="bg-[#E8DCC8]/45 py-20 md:py-28">
+      <section className="bg-[#E8DCC8]/45 py-14 md:py-20">
         <div className="mx-auto max-w-7xl px-6 md:px-8">
           <Reveal>
             <SectionHeading label={t('explore')} title={t('shopByCollection')} />
           </Reveal>
 
-          <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-10 md:mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {COLLECTIONS.map((col, idx) => (
               <Reveal
                 key={col.slug}
                 delay={idx * 105}
-                className={idx % 2 === 1 ? 'lg:mt-14' : ''}
               >
                 <Link
                   to={`/collections/${col.slug}`}
@@ -393,24 +415,28 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 4. CRAFTSMANSHIP & ARCHITECTURAL 3D STUDY (UNIFIED SECTION) */}
-      <section className="mx-auto max-w-7xl px-6 py-20 md:px-8 md:py-28">
-        <div className="grid items-center gap-14 md:grid-cols-12">
-          <Reveal className="relative md:col-span-6">
-            <SilkCurtainReveal className="w-[82%]">
-              <LuxuryImage
-                src={CRAFTSMANSHIP_MAIN_IMAGE}
-                alt="Maison Shamima pure silk Swarovski embellished abaya"
-                loading="lazy"
-                className="aspect-[4/5] w-full object-cover"
-              />
-            </SilkCurtainReveal>
-            <LuxuryImage
-              src={CRAFTSMANSHIP_DETAIL_IMAGE}
-              alt="Cascading crystal beadwork detail"
-              loading="lazy"
-              className="absolute -bottom-8 end-0 aspect-[3/4] w-[42%] border-8 border-[#F8F4EC] object-cover shadow-lg"
-            />
+      {/* 4. CRAFTSMANSHIP & ARCHITECTURAL STUDY */}
+      <section className="mx-auto max-w-7xl px-6 py-14 md:px-8 md:py-20">
+        <div className="grid items-center gap-12 md:grid-cols-12">
+          <Reveal className="md:col-span-6">
+            <div className="grid grid-cols-12 items-end gap-4">
+              <SilkCurtainReveal className="col-span-7 border border-[#E8DCC8]">
+                <LuxuryImage
+                  src={CRAFTSMANSHIP_MAIN_IMAGE}
+                  alt="Maison Shamima pure silk Swarovski embellished abaya"
+                  loading="lazy"
+                  className="aspect-[4/5] w-full object-cover"
+                />
+              </SilkCurtainReveal>
+              <SilkCurtainReveal className="col-span-5 border border-[#E8DCC8]">
+                <LuxuryImage
+                  src={CRAFTSMANSHIP_DETAIL_IMAGE}
+                  alt="Cascading crystal beadwork detail"
+                  loading="lazy"
+                  className="aspect-[3/4] w-full object-cover"
+                />
+              </SilkCurtainReveal>
+            </div>
           </Reveal>
 
           <Reveal className="md:col-span-5 md:col-start-8" delay={120}>
@@ -429,7 +455,7 @@ export function HomePage() {
             <dl className="mt-8 space-y-3 border-t border-[#E8DCC8] pt-6">
               {CRAFTSMANSHIP_PILLARS.map((pillar) => (
                 <div key={pillar.number} className="flex items-baseline gap-4">
-                  <dt className="tabular-nums text-xs text-[#806747]">{pillar.number}.</dt>
+                  <dt className="tabular-nums text-xs text-[#594630]">{pillar.number}.</dt>
                   <dd className="text-sm text-[#14120F]">{pick(pillar.title)}</dd>
                 </div>
               ))}
@@ -445,41 +471,13 @@ export function HomePage() {
             </div>
           </Reveal>
         </div>
-
-        {/* Integrated Architectural Proportion & Draped Silk 3D Study */}
-        <div className="mt-20 grid items-center gap-8 border border-[#E8DCC8] bg-[#E8DCC8]/30 p-6 md:grid-cols-12 md:p-10">
-          <div className="md:col-span-5">
-            <p className="eyebrow text-[#594630]">{t('atelierShowcaseLabel')}</p>
-            <h3 className="mt-3 font-display text-3xl leading-tight text-[#14120F]">
-              {t('atelierShowcaseTitle')}
-            </h3>
-            <p className="mt-3 text-sm leading-relaxed text-[#594630]">
-              {t('atelierShowcaseBody')}
-            </p>
-          </div>
-          <div className="h-[280px] w-full sm:h-[320px] md:col-span-7">
-            <Suspense
-              fallback={
-                <div
-                  className="flex h-full w-full items-center justify-center border border-[#E8DCC8] bg-[#F8F4EC]/70 text-xs tracking-widest uppercase text-[#594630]"
-                  aria-hidden="true"
-                >
-                  {t('atelierShowcaseLabel')}
-                </div>
-              }
-            >
-              <LazyLuxury3DScene
-                variant="atelier-arch"
-                tone="light"
-                className="h-full w-full"
-              />
-            </Suspense>
-          </div>
-        </div>
       </section>
 
+      {/* CRAFTSMANSHIP DETAIL FILM STUDY */}
+      <CraftsmanshipFilmSection />
+
       {/* 5. EXPLORE COLOURS AND FABRICS — CHOOSE YOUR SIGNATURE SHADE */}
-      <section className="border-t border-[#E8DCC8] bg-[#F8F4EC] py-20 md:py-28">
+      <section className="border-t border-[#E8DCC8] bg-[#F8F4EC] py-14 md:py-20">
         <div className="mx-auto max-w-7xl px-6 md:px-8">
           <Reveal>
             <SectionHeading
@@ -602,25 +600,30 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 6. THE WORLD OF MAISON SHAMIMA — SIX COUTURE CHAPTERS */}
-      <WorldOfMaisonSection />
-
-      {/* 7. SIGNATURE COUTURE */}
-      <section className="border-t border-[#E8DCC8] bg-[#F8F4EC] py-20 md:py-28">
+      {/* 6. SIGNATURE COUTURE */}
+      <section className="border-t border-[#E8DCC8] bg-[#F8F4EC] py-14 md:py-20">
         <div className="mx-auto max-w-7xl px-6 md:px-8">
           <Reveal>
-            <SectionHeading label={t('signatureLabel')} title={t('signatureTitle')} />
+            <SectionHeading
+              label={pick(siteContent.featuredCollection.eyebrow) || t('signatureLabel')}
+              title={pick(siteContent.featuredCollection.title) || t('signatureTitle')}
+            />
           </Reveal>
-          <div className="mt-14 grid grid-cols-2 gap-x-5 gap-y-12 md:gap-x-8 lg:grid-cols-4">
-            {SIGNATURE_SLUGS.map((slug, idx) => {
-              const product = getProductBySlug(slug);
-              if (!product) return null;
-              return (
-                <Reveal key={slug} delay={idx * 100}>
+          <div className="mt-10 md:mt-12 grid grid-cols-2 gap-x-5 gap-y-10 md:gap-x-8 lg:grid-cols-4">
+            {(() => {
+              const featuredList = catalogProducts.filter((p) => p.isFeatured);
+              const signatureMatched = SIGNATURE_SLUGS.map((slug) =>
+                getProductBySlugLive(slug)
+              ).filter((p): p is NonNullable<typeof p> => Boolean(p));
+              const itemsToRender = (
+                featuredList.length >= 4 ? featuredList : signatureMatched
+              ).slice(0, 4);
+              return itemsToRender.map((product, idx) => (
+                <Reveal key={product.slug} delay={idx * 100}>
                   <ProductCard product={product} />
                 </Reveal>
-              );
-            })}
+              ));
+            })()}
           </div>
         </div>
       </section>
@@ -644,7 +647,7 @@ export function HomePage() {
             className="h-full w-full object-cover opacity-40"
           />
         </motion.div>
-        <div className="relative mx-auto max-w-4xl px-6 py-28 text-center md:py-36">
+        <div className="relative mx-auto max-w-4xl px-6 py-20 text-center md:py-28">
           <Reveal>
             <p
               className="text-2xl text-[#C2A477]"
@@ -695,21 +698,23 @@ export function HomePage() {
       </section>
 
       {/* 8. BRAND STORY — AN EXPRESSION OF TIMELESS ELEGANCE */}
-      <section className="mx-auto grid max-w-7xl items-center gap-14 px-6 py-20 md:grid-cols-2 md:px-8 md:py-28">
+      <section className="mx-auto grid max-w-7xl items-center gap-12 px-6 py-14 md:grid-cols-2 md:px-8 md:py-20">
         <Reveal className="order-2 md:order-1">
-          <p className="eyebrow text-[#594630]">{t('philosophyLabel')}</p>
+          <p className="eyebrow text-[#594630]">
+            {pick(siteContent.storyContent.eyebrow) || t('philosophyLabel')}
+          </p>
           <h2 className="mt-4 font-display text-4xl leading-tight text-[#14120F] md:text-5xl">
-            {t('philosophyTitle')}
+            {pick(siteContent.storyContent.headline) || t('philosophyTitle')}
           </h2>
           <div className="hairline mt-6" />
           <p className="mt-6 text-sm leading-relaxed text-[#594630] md:text-base">
-            {t('philosophy1')}
+            {pick(siteContent.storyContent.intro) || t('philosophy1')}
           </p>
           <p className="mt-4 text-sm leading-relaxed text-[#594630] md:text-base">
-            {t('philosophy2')}
+            {pick(siteContent.storyContent.paragraphOne) || t('philosophy2')}
           </p>
           <p className="mt-4 font-display text-xl italic text-[#29211C] rtl:not-italic">
-            {t('philosophy3')}
+            {pick(siteContent.storyContent.quote) || t('philosophy3')}
           </p>
           <div className="mt-9">
             <LuxButton to="/our-story" variant="outline">
@@ -730,39 +735,13 @@ export function HomePage() {
         </Reveal>
       </section>
 
-      {/* 9. CLIENT WORDS — ESPRESSO NOIR BAND */}
-      <section className="bg-[#29211C] py-20 text-[#F8F4EC] md:py-28">
+      {/* 9. EDITORIAL JOURNAL & LOOKBOOK STORIES */}
+      <section className="border-t border-[#E8DCC8] bg-[#E8DCC8]/25 py-14 md:py-20">
         <div className="mx-auto max-w-7xl px-6 md:px-8">
-          <Reveal>
-            <SectionHeading label={t('clientsLabel')} title={t('clientsTitle')} light />
-          </Reveal>
-          <div className="mt-14 grid gap-10 md:grid-cols-2 lg:grid-cols-4">
-            {TESTIMONIALS.map((item, idx) => (
-              <Reveal
-                key={item.name}
-                delay={idx * 100}
-                className="border-t border-[#C2A477]/40 pt-7"
-              >
-                <p
-                  className="font-display text-lg leading-relaxed italic text-[#F8F4EC]/90"
-                  dir="ltr"
-                >
-                  “{item.quote}”
-                </p>
-                <p className="eyebrow mt-6 text-[#C2A477]">{item.name}</p>
-                <p className="mt-1 text-xs text-[#E8DCC8]/80">{item.city}</p>
-              </Reveal>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 10. EDITORIAL JOURNAL & LOOKBOOK STORIES */}
-      <section className="mx-auto max-w-7xl px-6 py-20 md:px-8 md:py-28">
         <Reveal>
           <SectionHeading label={t('journalLabel')} title={t('journalTitle')} />
         </Reveal>
-        <div className="mt-14 grid gap-10 md:grid-cols-3">
+        <div className="mt-10 md:mt-12 grid gap-10 md:grid-cols-3">
           {JOURNAL_STORIES.map((story, idx) => (
             <Reveal key={story.slug} delay={idx * 100}>
               <Link to={`/our-story#${story.slug}`} className="group block">
@@ -784,6 +763,7 @@ export function HomePage() {
               </Link>
             </Reveal>
           ))}
+        </div>
         </div>
       </section>
 

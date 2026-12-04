@@ -16,7 +16,7 @@ export function BrandWordmark({
   className = '',
 }: BrandWordmarkProps) {
   const primaryColor = tone === 'light' ? 'text-[#F8F4EC]' : 'text-[#14120F]';
-  const secondaryColor = tone === 'light' ? 'text-[#E8DCC8]' : 'text-[#806747]';
+  const secondaryColor = tone === 'light' ? 'text-[#E8DCC8]' : 'text-[#594630]';
 
   if (variant === 'crest') {
     return (

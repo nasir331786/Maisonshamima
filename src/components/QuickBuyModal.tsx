@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, X } from 'lucide-react';
 import {
@@ -36,9 +36,11 @@ export function QuickBuyModal({ product, open, onClose }: QuickBuyModalProps) {
   const [selectedSize, setSelectedSize] = useState('');
   const [sizeError, setSizeError] = useState(false);
   const [activeFamily, setActiveFamily] = useState<'ALL' | ColourFamily>('ALL');
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!open || !product) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
     const first = product.fabricSwatches[0];
     setSelectedColour(product.colour);
     setSelectedHex(first?.hex ?? '#14120F');
@@ -53,7 +55,10 @@ export function QuickBuyModal({ product, open, onClose }: QuickBuyModalProps) {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      previousFocusRef.current?.focus();
+    };
   }, [open, onClose]);
 
   const swatches = useMemo(() => {
@@ -72,6 +77,13 @@ export function QuickBuyModal({ product, open, onClose }: QuickBuyModalProps) {
     });
   }, [product, recolourConfig.enabledColourNames, recolourConfig.productAllowedColours]);
 
+  const availableSizes = useMemo(() => {
+    const sizeList = product?.sizes;
+    if (!sizeList?.length) return ABAYA_SIZES;
+    const matched = ABAYA_SIZES.filter((s) => sizeList.includes(s.code));
+    return matched.length > 0 ? matched : ABAYA_SIZES;
+  }, [product]);
+
   if (!open || !product) return null;
 
   const activeColour = selectedColour || product.colour;
@@ -82,7 +94,7 @@ export function QuickBuyModal({ product, open, onClose }: QuickBuyModalProps) {
     activeFamily === 'ALL'
       ? swatches
       : swatches.filter((s) => s.family === activeFamily);
-  const selectedSizeSpec = ABAYA_SIZES.find((s) => s.code === selectedSize);
+  const selectedSizeSpec = availableSizes.find((s) => s.code === selectedSize);
 
   const buildLine = () => ({
     slug: product.slug,
@@ -114,8 +126,11 @@ export function QuickBuyModal({ product, open, onClose }: QuickBuyModalProps) {
       showToast(t('selectSize'));
       return;
     }
-    addToBag(buildLine());
-    showToast(t('added'), `${product.name} · ${activeColour} · ${selectedSize}`);
+    const outcome = addToBag(buildLine());
+    if (outcome === 'blocked') return;
+    if (outcome === 'added') {
+      showToast(t('added'), `${product.name} · ${activeColour} · ${selectedSize}`);
+    }
     onClose();
     openBag();
   };
@@ -136,7 +151,7 @@ export function QuickBuyModal({ product, open, onClose }: QuickBuyModalProps) {
           type="button"
           onClick={onClose}
           aria-label={t('close')}
-          className="absolute end-4 top-4 z-10 flex h-9 w-9 items-center justify-center border border-[#E8DCC8] bg-[#F8F4EC]/95 text-[#14120F] transition-colors hover:border-[#C2A477] hover:text-[#806747] cursor-pointer"
+          className="absolute end-4 top-4 z-10 flex h-11 w-11 items-center justify-center border border-[#E8DCC8] bg-[#F8F4EC]/95 text-[#14120F] transition-colors hover:border-[#C2A477] hover:text-[#594630] cursor-pointer"
         >
           <X className="h-4 w-4" />
         </button>
@@ -155,12 +170,23 @@ export function QuickBuyModal({ product, open, onClose }: QuickBuyModalProps) {
         {/* Right Quick Configure */}
         <div className="flex flex-col justify-between p-6 sm:p-8 md:col-span-7">
           <div>
-            <p className="eyebrow text-[0.58rem] text-[#806747]">{product.availability}</p>
+            <p className="eyebrow text-[0.58rem] text-[#594630]">
+              {product.status === 'out_of_stock' || (typeof product.stockQty === 'number' && product.stockQty <= 0)
+                ? 'Currently Out of Stock'
+                : product.availability}
+            </p>
             <h2 className="mt-1.5 font-display text-2xl text-[#14120F] sm:text-3xl" dir="ltr">
               {product.name}
             </h2>
             <p className="mt-2 tabular-nums text-lg tracking-[0.12em] text-[#14120F]">
-              {formatPrice(product.price)}
+              <span>{formatPrice(product.price)}</span>
+              {typeof product.salePrice === 'number' &&
+                product.salePrice > 0 &&
+                product.salePrice < (product.regularPrice ?? product.price) && (
+                  <span className="ms-2 text-sm text-[#594630] line-through">
+                    {formatPrice(product.regularPrice ?? product.price)}
+                  </span>
+                )}
             </p>
             <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#594630]" dir="ltr">
               {product.description}
@@ -251,11 +277,11 @@ export function QuickBuyModal({ product, open, onClose }: QuickBuyModalProps) {
                 </span>
               </div>
               <div
-                className={`mt-2 grid grid-cols-5 gap-1.5 ${
+                className={`mt-2 grid grid-cols-3 sm:grid-cols-5 gap-1.5 ${
                   sizeError ? 'ring-1 ring-[#8A2331] p-1 bg-[#8A2331]/5' : ''
                 }`}
               >
-                {ABAYA_SIZES.map((spec) => {
+                {availableSizes.map((spec) => {
                   const selected = selectedSize === spec.code;
                   return (
                     <button
@@ -265,7 +291,7 @@ export function QuickBuyModal({ product, open, onClose }: QuickBuyModalProps) {
                         setSelectedSize(spec.code);
                         setSizeError(false);
                       }}
-                      className={`min-h-[42px] whitespace-nowrap shrink-0 border px-1 py-2 text-[0.66rem] font-medium tracking-[0.1em] transition-colors cursor-pointer ${
+                      className={`min-h-[44px] whitespace-nowrap shrink-0 border px-1 py-2 text-[0.68rem] font-medium tracking-[0.1em] transition-colors cursor-pointer ${
                         selected
                           ? 'border-[#14120F] bg-[#14120F] text-[#F8F4EC]'
                           : 'border-[#E8DCC8] bg-[#F8F4EC] text-[#14120F] hover:border-[#C2A477]'
@@ -281,34 +307,47 @@ export function QuickBuyModal({ product, open, onClose }: QuickBuyModalProps) {
                   ? `${selectedSizeSpec.code} · Length ${selectedSizeSpec.lengthIn} (${selectedSizeSpec.lengthCm})`
                   : sizeError
                     ? t('selectSize')
-                    : 'Choose XS / 52 through XL / 60'}
+                    : 'Choose paired abaya length & fit'}
               </p>
             </div>
           </div>
 
           <div className="mt-6 space-y-2.5 border-t border-[#E8DCC8] pt-5">
-            <div className="flex flex-col gap-2.5 sm:flex-row">
-              <button
-                type="button"
-                onClick={handleBuyNow}
-                className="flex min-h-[46px] flex-1 items-center justify-center whitespace-nowrap border border-[#C2A477] bg-[#C2A477] px-5 text-[0.65rem] font-medium uppercase tracking-[0.2em] text-[#14120F] transition-colors hover:bg-[#14120F] hover:text-[#F8F4EC] cursor-pointer"
-              >
-                {t('buyNow')}
-              </button>
-              <button
-                type="button"
-                onClick={handleAddToBag}
-                className={luxButtonClass('dark', 'flex-1 whitespace-nowrap min-h-[46px]')}
-              >
-                {t('addToBag')}
-              </button>
-            </div>
+            {product.status === 'out_of_stock' || (typeof product.stockQty === 'number' && product.stockQty <= 0) ? (
+              <div className="space-y-3 border border-[#E8DCC8] bg-[#E8DCC8]/35 px-4 py-3 text-center text-xs text-[#594630]">
+                <p>Currently out of stock. Commission a made-to-measure piece with our atelier.</p>
+                <Link
+                  to={`/bespoke?garment=${encodeURIComponent(product.name)}`}
+                  onClick={onClose}
+                  className={luxButtonClass('dark', 'w-full')}
+                >
+                  {t('requestBespokeCreation')}
+                </Link>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2.5 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={handleBuyNow}
+                  className="flex min-h-[46px] flex-1 items-center justify-center whitespace-nowrap border border-[#C2A477] bg-[#C2A477] px-5 text-[0.65rem] font-medium uppercase tracking-[0.2em] text-[#14120F] transition-colors hover:bg-[#14120F] hover:text-[#F8F4EC] cursor-pointer"
+                >
+                  {t('buyNow')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAddToBag}
+                  className={luxButtonClass('dark', 'flex-1 whitespace-nowrap min-h-[46px]')}
+                >
+                  {t('addToBag')}
+                </button>
+              </div>
+            )}
             <Link
               to={`/product/${product.slug}`}
               onClick={onClose}
               className="inline-flex w-full items-center justify-center gap-1.5 py-1.5 text-xs text-[#594630] underline underline-offset-4 hover:text-[#14120F]"
             >
-              <span>Full Tailoring &amp; AI Shade Studio</span>
+              <span>Full Abaya Details &amp; Bespoke Sizing</span>
               <ArrowRight className="h-3 w-3" />
             </Link>
           </div>

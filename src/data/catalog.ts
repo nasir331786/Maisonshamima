@@ -47,24 +47,41 @@ export interface ProductCustomisationConfig {
   lengthOptions: string[];
 }
 
+export type ProductStatus = 'active' | 'draft' | 'out_of_stock' | 'archived';
+
 export interface Product {
+  id?: string;
   slug: string;
+  sku?: string;
   name: string;
   price: number;
+  regularPrice?: number;
+  salePrice?: number | null;
+  currencyCode?: CurrencyCode;
   description: string;
   colour: string;
   highlight: string;
   shipping: string;
   returns: string;
   fabric: string;
+  embroideryDetails?: string;
   details: string[];
   category: CollectionSlug;
-  badges: ('New' | 'Bestseller')[];
+  badges: ('New' | 'Bestseller' | 'Exclusive')[];
+  sizes?: string[];
   images: string[];
   videoUrl?: string;
   videoPoster?: string;
   availability: 'Made to Order' | 'Ready for Atelier Dispatch';
   leadTimeNote: string;
+  stockQty?: number;
+  lowStockThreshold?: number;
+  status?: ProductStatus;
+  isFeatured?: boolean;
+  isExclusive?: boolean;
+  seoTitle?: string;
+  seoDescription?: string;
+  imageAlt?: string;
   fabricSwatches: FabricSwatchOption[];
   customisation: ProductCustomisationConfig;
 }
@@ -76,12 +93,6 @@ export interface Collection {
   tagline: LocalizedText;
   intro: LocalizedText;
   image: string;
-}
-
-export interface Testimonial {
-  quote: string;
-  name: string;
-  city: string;
 }
 
 export interface JournalStory {
@@ -201,8 +212,6 @@ export interface FabricGalleryItem {
   targetSlug: string;
 }
 
-const CDN_BASE = 'https://www.maisonashshifa.com/cdn/shop';
-
 export const WHATSAPP_NUMBER = '918828154785';
 export const WHATSAPP_DISPLAY = '+91 88281 54785';
 
@@ -212,18 +221,18 @@ export function buildWhatsAppUrl(message?: string, customNumber?: string): strin
   return `https://wa.me/${num}?text=${encodeURIComponent(message)}`;
 }
 
-export const HERO_IMAGE = `${CDN_BASE}/files/queen-mother-lace-abaya-set-8342864.jpg?v=1781035451&width=1800`;
-export const BESPOKE_IMAGE = `${CDN_BASE}/collections/custom-bridal-abayas-6512717.png?v=1781120733&width=1800`;
-export const SHOP_HERO_IMAGE = `${CDN_BASE}/collections/luxury-handbead-abayas-9741560.jpg?v=1781035337&width=1800`;
-export const CRAFTSMANSHIP_MAIN_IMAGE = `${CDN_BASE}/files/thana-abaya-100-pure-silk-abaya-authentic-certified-swarovski-crystal-gemstones-6162412.png?v=1781035453&width=1200`;
-export const CRAFTSMANSHIP_DETAIL_IMAGE = `${CDN_BASE}/files/haya-luxury-handbeaded-abaya-set-1045698.jpg?v=1786023427&width=700`;
-export const STORY_ATELIER_IMAGE = `${CDN_BASE}/collections/luxury-handbead-abayas-9741560.jpg?v=1781035337&width=1200`;
-export const STORY_DETAIL_IMAGE = `${CDN_BASE}/files/mahra-luxury-abaya-set-8774173.jpg?v=1794557773&width=1200`;
+export const HERO_IMAGE = '/assets/products/queen-mother-lace-abaya-set.jpg';
+export const BESPOKE_IMAGE = '/assets/products/collection-bridal-abayas.png';
+export const SHOP_HERO_IMAGE = '/assets/products/collection-handbeaded-abayas.jpg';
+export const CRAFTSMANSHIP_MAIN_IMAGE = '/assets/products/thana-pure-silk-swarovski-abaya.png';
+export const CRAFTSMANSHIP_DETAIL_IMAGE = '/assets/products/haya-luxury-handbeaded-abaya-set.jpg';
+export const STORY_ATELIER_IMAGE = '/assets/products/collection-handbeaded-abayas.jpg';
+export const STORY_DETAIL_IMAGE = '/assets/products/mahra-luxury-abaya-set.jpg';
 
 export const CRAFTSMANSHIP_GALLERY = [
-  `${CDN_BASE}/files/haya-luxury-handbeaded-abaya-set-1045698.jpg?v=1786023427&width=900`,
-  `${CDN_BASE}/files/shams-abaya-set-9436300.jpg?v=1781035451&width=900`,
-  `${CDN_BASE}/files/hind-lace-abaya-set-2776450.png?v=1781035461&width=900`,
+  '/assets/products/haya-luxury-handbeaded-abaya-set.jpg',
+  '/assets/products/shams-abaya-set.jpg',
+  '/assets/products/hind-lace-abaya-set.png',
 ];
 
 export const SIGNATURE_SLUGS = [
@@ -341,7 +350,7 @@ export const FABRIC_SWATCH_SHOWCASE: FabricGalleryItem[] = [
       en: 'Signature 280gsm opaque Nidha crepe with luminous crystal contrast.',
       ar: 'كريب ندى أسود فاخر بوزن 280 جم مع تباينٍ متألّق للكريستال.',
     },
-    image: `${CDN_BASE}/files/yalwa-luxury-lace-abaya-set-7906946.jpg?v=1794557774&width=900`,
+    image: '/assets/products/yalwa-luxury-lace-abaya-set.jpg',
     targetSlug: 'yalwa-luxury-lace-abaya-set',
   },
   {
@@ -353,7 +362,7 @@ export const FABRIC_SWATCH_SHOWCASE: FabricGalleryItem[] = [
       en: 'Soft pearl-ivory silk and crepe finished for bridal & celebratory light.',
       ar: 'حريرٌ وكريب عاجي ناعم يناسب إشراقة الزفاف والمناسبات الراقية.',
     },
-    image: `${CDN_BASE}/files/thana-abaya-100-pure-silk-abaya-authentic-certified-swarovski-crystal-gemstones-6162412.png?v=1781035453&width=900`,
+    image: '/assets/products/thana-pure-silk-swarovski-abaya.png',
     targetSlug: 'thana-pure-silk-swarovski',
   },
   {
@@ -365,7 +374,7 @@ export const FABRIC_SWATCH_SHOWCASE: FabricGalleryItem[] = [
       en: 'Warm metallic threads and champagne crystals woven onto fine crepe.',
       ar: 'خيوطٌ معدنية دافئة وكريستال شامبين منسوجٌ على الكريب الناعم.',
     },
-    image: `${CDN_BASE}/files/saa-gold-lace-luxury-abaya-set-9520381.png?v=1783371676&width=900`,
+    image: '/assets/products/saa-gold-lace-luxury-abaya-set.png',
     targetSlug: 'saa-gold-lace-luxury-abaya-set',
   },
   {
@@ -377,7 +386,7 @@ export const FABRIC_SWATCH_SHOWCASE: FabricGalleryItem[] = [
       en: 'Architectural pleated plissé weave in deep botanical olive.',
       ar: 'نسيج بليسيه بكسرات معمارية بدرجة الزيتوني الهادئ.',
     },
-    image: `${CDN_BASE}/files/green-plisse-balloon-sleeve-abaya-4360217.png?v=1781035448&width=900`,
+    image: '/assets/products/olive-aura-plisse-abaya.png',
     targetSlug: 'olive-aura-plisse-balloon-sleeve-abaya',
   },
   {
@@ -389,7 +398,7 @@ export const FABRIC_SWATCH_SHOWCASE: FabricGalleryItem[] = [
       en: 'Bespoke sage crepe illuminated with delicate tonal hand-beading.',
       ar: 'درجة الميرمية المخصّصة مزدانةٌ بتطريزٍ يدوي متناغم.',
     },
-    image: `${CDN_BASE}/files/qamar-in-sage-green-set-8840578.png?v=1781035461&width=900`,
+    image: '/assets/products/qamar-sage-green-abaya-set.png',
     targetSlug: 'haya-handbeaded-abaya-set',
   },
   {
@@ -401,7 +410,7 @@ export const FABRIC_SWATCH_SHOWCASE: FabricGalleryItem[] = [
       en: 'Rich midnight-to-royal sapphire tones available through custom shade commissions.',
       ar: 'درجات الأزرق الملكي العميق المتوفرة ضمن طلبات الألوان الخاصّة.',
     },
-    image: `${CDN_BASE}/files/qamar-in-blue-crystal-set-8256493.png?v=1781035458&width=900`,
+    image: '/assets/products/qamar-blue-crystal-abaya-set.png',
     targetSlug: 'mahra-luxury-abaya-set',
   },
   {
@@ -413,7 +422,7 @@ export const FABRIC_SWATCH_SHOWCASE: FabricGalleryItem[] = [
       en: 'Warm rose hues tailored to personal skin tone and evening settings.',
       ar: 'تدرّجات وردية دافئة تُختار لتنسجم مع بشرتكِ وأجواء السهرة.',
     },
-    image: `${CDN_BASE}/files/qamar-peach-coral-luxury-abaya-set-8959314.png?v=1783371678&width=900`,
+    image: '/assets/products/qamar-peach-coral-abaya-set.png',
     targetSlug: 'queen-mother-luxury-lace-abaya-set',
   },
   {
@@ -425,7 +434,7 @@ export const FABRIC_SWATCH_SHOWCASE: FabricGalleryItem[] = [
       en: 'Luminous gauze-weight crystal lace tailored for nikkah and walimah.',
       ar: 'دانتيل كريستالي أبيض مضيء مصمّم لعقد القران والوليمة.',
     },
-    image: `${CDN_BASE}/files/nana-lace-abaya-set-4594067.png?v=1781035456&width=900`,
+    image: '/assets/products/nana-lace-abaya-set.png',
     targetSlug: 'nana-dainty-luxury-lace-abaya-set',
   },
 ];
@@ -443,7 +452,7 @@ export const COLLECTIONS: Collection[] = [
       en: 'Light gathered stone by stone. Each abaya in this edit is defined by beadwork placed by hand, so every piece carries a quiet individuality.',
       ar: 'ضوءٌ يُجمَع حجرًا بعد حجر. تتميّز كل عباءة هنا بتطريزٍ يُثبَّت باليد، فتحمل كل قطعة فرادتها الهادئة.',
     },
-    image: `${CDN_BASE}/collections/luxury-handbead-abayas-9741560.jpg?v=1781035337&width=1200`,
+    image: '/assets/products/collection-handbeaded-abayas.jpg',
   },
   {
     slug: 'crystal-lace',
@@ -457,7 +466,7 @@ export const COLLECTIONS: Collection[] = [
       en: 'Romance rendered in lace. Fine panels and trims are illuminated with hand-stoning for a softly luminous silhouette.',
       ar: 'رومانسيةٌ منسوجة بالدانتيل. ألواح وحواف رقيقة تضيئها أحجار مثبّتة يدويًا لتمنح القوام إشراقة ناعمة.',
     },
-    image: `${CDN_BASE}/collections/crystal-lace-abaya-5613493.png?v=1781035334&width=1200`,
+    image: '/assets/products/collection-crystal-lace-abayas.png',
   },
   {
     slug: 'collar-coat',
@@ -471,7 +480,7 @@ export const COLLECTIONS: Collection[] = [
       en: 'Architecture in cloth. Clean collars, plissé texture and considered lines for days that move from the office to the occasion.',
       ar: 'عمارةٌ من القماش. ياقات أنيقة وملمس بليسيه وخطوط مدروسة لأيامٍ تنتقل من العمل إلى المناسبة.',
     },
-    image: `${CDN_BASE}/collections/collar-and-coat-abayas-7392727.png?v=1781035339&width=1200`,
+    image: '/assets/products/collection-collar-coat-abayas.png',
   },
   {
     slug: 'bridal',
@@ -485,7 +494,7 @@ export const COLLECTIONS: Collection[] = [
       en: 'For the most remembered day. Sweeping cape and Al Kimba abaya silhouettes in crystal lace, shaped around your colour and your vision.',
       ar: 'ليومٍ لا يُنسى. قصّات الكيب والكمبة الواسعة بالدانتيل الكريستالي، تُصاغ حول لونكِ ورؤيتكِ.',
     },
-    image: `${CDN_BASE}/collections/custom-bridal-abayas-6512717.png?v=1781120733&width=1200`,
+    image: '/assets/products/collection-bridal-abayas.png',
   },
 ];
 
@@ -504,7 +513,7 @@ export const COUTURE_CHAPTERS: {
       ar: 'عبايات من الكريب الفاخر والحرير مزدانة بالكريستال المثبّت يدويًا.',
     },
     to: '/collections/handbeaded',
-    image: `${CDN_BASE}/files/yalwa-luxury-lace-abaya-set-7906946.jpg?v=1794557774&width=1200`,
+    image: '/assets/products/yalwa-luxury-lace-abaya-set.jpg',
   },
   {
     id: 'crystal-lace-abayas',
@@ -514,7 +523,7 @@ export const COUTURE_CHAPTERS: {
       ar: 'عبايات دانتيل رقيقة تضيئها أحجار الكريستال المثبّتة يدويًا.',
     },
     to: '/collections/crystal-lace',
-    image: `${CDN_BASE}/files/qamar-in-blue-crystal-set-8256493.png?v=1781035458&width=1200`,
+    image: '/assets/products/qamar-blue-crystal-abaya-set.png',
   },
   {
     id: 'collar-coat-abayas',
@@ -524,7 +533,7 @@ export const COUTURE_CHAPTERS: {
       ar: 'عبايات بليسيه وياقات منظّمة مصمّمة لحضور يومي راقٍ ومهيب.',
     },
     to: '/collections/collar-coat',
-    image: `${CDN_BASE}/collections/collar-and-coat-abayas-7392727.png?v=1781035339&width=1200`,
+    image: '/assets/products/collection-collar-coat-abayas.png',
   },
   {
     id: 'bridal-couture',
@@ -534,7 +543,7 @@ export const COUTURE_CHAPTERS: {
       ar: 'أطقم عبايات من ثلاث قطع للنكاح والوليمة والمناسبات حسب لونكِ المفضّل.',
     },
     to: '/collections/bridal',
-    image: `${CDN_BASE}/files/al-kimbafarasher-walimahnikkah-bridal-abaya-set-7220919.png?v=1781035449&width=1200`,
+    image: '/assets/products/al-kimba-bridal-abaya-set.png',
   },
   {
     id: 'signature-embellishments',
@@ -544,7 +553,7 @@ export const COUTURE_CHAPTERS: {
       ar: 'أحجار سواروفسكي المعتمدة والخرز الياباني والدانتيل الذهبي الفاخر.',
     },
     to: '/craftsmanship',
-    image: `${CDN_BASE}/files/saa-gold-lace-luxury-abaya-set-9520381.png?v=1783371676&width=1200`,
+    image: '/assets/products/saa-gold-lace-luxury-abaya-set.png',
   },
   {
     id: 'bespoke-creations',
@@ -554,7 +563,7 @@ export const COUTURE_CHAPTERS: {
       ar: 'تخصيص الألوان ومواضع الكريستال وقياسات العباءة بما يلائم ذوقكِ.',
     },
     to: '/bespoke',
-    image: `${CDN_BASE}/files/qamar-peach-coral-luxury-abaya-set-8959314.png?v=1783371678&width=1200`,
+    image: '/assets/products/qamar-peach-coral-abaya-set.png',
   },
 ];
 
@@ -580,10 +589,10 @@ export const PRODUCTS: Product[] = [
     category: 'handbeaded',
     badges: ['New', 'Bestseller'],
     images: [
-      `${CDN_BASE}/files/yalwa-luxury-lace-abaya-set-7906946.jpg?v=1794557774&width=1200`,
-      `${CDN_BASE}/files/queen-mother-lace-abaya-set-8342864.jpg?v=1781035451&width=1200`,
-      `${CDN_BASE}/files/hind-lace-abaya-set-2776450.png?v=1781035461&width=1200`,
-      `${CDN_BASE}/files/saa-gold-lace-luxury-abaya-set-9520381.png?v=1783371676&width=1200`,
+      '/assets/products/yalwa-luxury-lace-abaya-set.jpg',
+      '/assets/products/queen-mother-lace-abaya-set.jpg',
+      '/assets/products/hind-lace-abaya-set.png',
+      '/assets/products/saa-gold-lace-luxury-abaya-set.png',
     ],
     videoUrl: '/assets/aistudio/snapgram.io_d8lthrkenh93_7115b4f6.mp4',
     videoPoster: '/assets/video-posters/noir-yalwa-lace.jpg',
@@ -622,10 +631,10 @@ export const PRODUCTS: Product[] = [
     category: 'handbeaded',
     badges: ['Bestseller'],
     images: [
-      `${CDN_BASE}/files/mahra-luxury-abaya-set-8774173.jpg?v=1794557773&width=1200`,
-      `${CDN_BASE}/files/haya-luxury-handbeaded-abaya-set-1045698.jpg?v=1786023427&width=1200`,
-      `${CDN_BASE}/files/huda-three-piece-luxury-abaya-set-3603820.png?v=1783371676&width=1200`,
-      `${CDN_BASE}/files/shams-abaya-set-9436300.jpg?v=1781035451&width=1200`,
+      '/assets/products/mahra-luxury-abaya-set.jpg',
+      '/assets/products/haya-luxury-handbeaded-abaya-set.jpg',
+      '/assets/products/huda-three-piece-luxury-abaya-set.png',
+      '/assets/products/shams-abaya-set.jpg',
     ],
     videoUrl: '/assets/aistudio/snapgram.io_z2q7qqe3kdpy_d182b03a.mp4',
     videoPoster: '/assets/video-posters/olive-amber-trim.jpg',
@@ -663,10 +672,10 @@ export const PRODUCTS: Product[] = [
     category: 'handbeaded',
     badges: ['New'],
     images: [
-      `${CDN_BASE}/files/haya-luxury-handbeaded-abaya-set-1045698.jpg?v=1786023427&width=1200`,
-      `${CDN_BASE}/files/mahra-luxury-abaya-set-8774173.jpg?v=1794557773&width=1200`,
-      `${CDN_BASE}/files/huda-three-piece-luxury-abaya-set-3603820.png?v=1783371676&width=1200`,
-      `${CDN_BASE}/files/qamar-peach-coral-luxury-abaya-set-8959314.png?v=1783371678&width=1200`,
+      '/assets/products/haya-luxury-handbeaded-abaya-set.jpg',
+      '/assets/products/mahra-luxury-abaya-set.jpg',
+      '/assets/products/huda-three-piece-luxury-abaya-set.png',
+      '/assets/products/qamar-peach-coral-abaya-set.png',
     ],
     videoUrl: '/assets/aistudio/snapgram.io_faf1atwsjzex_5ce18ac7.mp4',
     videoPoster: '/assets/video-posters/cuff-shade-showcase.jpg',
@@ -704,10 +713,10 @@ export const PRODUCTS: Product[] = [
     category: 'handbeaded',
     badges: [],
     images: [
-      `${CDN_BASE}/files/dhahab-gold-abaya-set-8068358.png?v=1781035451&width=1200`,
-      `${CDN_BASE}/files/saa-gold-lace-luxury-abaya-set-9520381.png?v=1783371676&width=1200`,
-      `${CDN_BASE}/files/shams-abaya-set-9436300.jpg?v=1781035451&width=1200`,
-      `${CDN_BASE}/files/malika-abaya-set-4778111.png?v=1781035457&width=1200`,
+      '/assets/products/dhahab-gold-abaya-set.png',
+      '/assets/products/saa-gold-lace-luxury-abaya-set.png',
+      '/assets/products/shams-abaya-set.jpg',
+      '/assets/products/malika-abaya-set.png',
     ],
     videoUrl: '/assets/aistudio/snapgram.io_hu7smehyjy9s_02c5e8f0.mp4',
     videoPoster: '/assets/video-posters/noir-gold-artisanal.jpg',
@@ -742,10 +751,10 @@ export const PRODUCTS: Product[] = [
     category: 'handbeaded',
     badges: [],
     images: [
-      `${CDN_BASE}/files/shams-abaya-set-9436300.jpg?v=1781035451&width=1200`,
-      `${CDN_BASE}/files/dhahab-gold-abaya-set-8068358.png?v=1781035451&width=1200`,
-      `${CDN_BASE}/files/qamar-in-blue-crystal-set-8256493.png?v=1781035458&width=1200`,
-      `${CDN_BASE}/files/qamar-peach-coral-luxury-abaya-set-8959314.png?v=1783371678&width=1200`,
+      '/assets/products/shams-abaya-set.jpg',
+      '/assets/products/dhahab-gold-abaya-set.png',
+      '/assets/products/qamar-blue-crystal-abaya-set.png',
+      '/assets/products/qamar-peach-coral-abaya-set.png',
     ],
     videoUrl: '/assets/aistudio/snapgram.io_3qeqsdxzimze_f9bbe51b.mp4',
     videoPoster: '/assets/video-posters/emerald-crystal-collar.jpg',
@@ -783,10 +792,10 @@ export const PRODUCTS: Product[] = [
     category: 'handbeaded',
     badges: ['Bestseller'],
     images: [
-      `${CDN_BASE}/files/thana-abaya-100-pure-silk-abaya-authentic-certified-swarovski-crystal-gemstones-6162412.png?v=1781035453&width=1200`,
-      `${CDN_BASE}/files/yalwa-luxury-lace-abaya-set-7906946.jpg?v=1794557774&width=1200`,
-      `${CDN_BASE}/files/mahra-luxury-abaya-set-8774173.jpg?v=1794557773&width=1200`,
-      `${CDN_BASE}/files/queen-mother-luxury-lace-abaya-set-farasher-style-cut-bridal-collection-5328037.png?v=1781161986&width=1200`,
+      '/assets/products/thana-pure-silk-swarovski-abaya.png',
+      '/assets/products/yalwa-luxury-lace-abaya-set.jpg',
+      '/assets/products/mahra-luxury-abaya-set.jpg',
+      '/assets/products/queen-mother-bridal-abaya-set.png',
     ],
     availability: 'Made to Order',
     leadTimeNote: 'Master atelier piece · Express dispatch in 14–21 business days',
@@ -819,10 +828,10 @@ export const PRODUCTS: Product[] = [
     category: 'crystal-lace',
     badges: ['Bestseller'],
     images: [
-      `${CDN_BASE}/files/queen-mother-lace-abaya-set-8342864.jpg?v=1781035451&width=1200`,
-      `${CDN_BASE}/files/yalwa-luxury-lace-abaya-set-7906946.jpg?v=1794557774&width=1200`,
-      `${CDN_BASE}/files/hind-lace-abaya-set-2776450.png?v=1781035461&width=1200`,
-      `${CDN_BASE}/files/nana-lace-abaya-set-4594067.png?v=1781035456&width=1200`,
+      '/assets/products/queen-mother-lace-abaya-set.jpg',
+      '/assets/products/yalwa-luxury-lace-abaya-set.jpg',
+      '/assets/products/hind-lace-abaya-set.png',
+      '/assets/products/nana-lace-abaya-set.png',
     ],
     availability: 'Made to Order',
     leadTimeNote: 'Dispatched within 7–10 business days · Customisable colourway',
@@ -858,10 +867,10 @@ export const PRODUCTS: Product[] = [
     category: 'crystal-lace',
     badges: ['New'],
     images: [
-      `${CDN_BASE}/files/hind-lace-abaya-set-2776450.png?v=1781035461&width=1200`,
-      `${CDN_BASE}/files/queen-mother-lace-abaya-set-8342864.jpg?v=1781035451&width=1200`,
-      `${CDN_BASE}/files/nana-lace-abaya-set-4594067.png?v=1781035456&width=1200`,
-      `${CDN_BASE}/files/saa-gold-lace-luxury-abaya-set-9520381.png?v=1783371676&width=1200`,
+      '/assets/products/hind-lace-abaya-set.png',
+      '/assets/products/queen-mother-lace-abaya-set.jpg',
+      '/assets/products/nana-lace-abaya-set.png',
+      '/assets/products/saa-gold-lace-luxury-abaya-set.png',
     ],
     availability: 'Ready for Atelier Dispatch',
     leadTimeNote: 'Dispatched within 5–7 business days',
@@ -894,10 +903,10 @@ export const PRODUCTS: Product[] = [
     category: 'crystal-lace',
     badges: [],
     images: [
-      `${CDN_BASE}/files/saa-gold-lace-luxury-abaya-set-9520381.png?v=1783371676&width=1200`,
-      `${CDN_BASE}/files/dhahab-gold-abaya-set-8068358.png?v=1781035451&width=1200`,
-      `${CDN_BASE}/files/queen-mother-lace-abaya-set-8342864.jpg?v=1781035451&width=1200`,
-      `${CDN_BASE}/files/yalwa-luxury-lace-abaya-set-7906946.jpg?v=1794557774&width=1200`,
+      '/assets/products/saa-gold-lace-luxury-abaya-set.png',
+      '/assets/products/dhahab-gold-abaya-set.png',
+      '/assets/products/queen-mother-lace-abaya-set.jpg',
+      '/assets/products/yalwa-luxury-lace-abaya-set.jpg',
     ],
     availability: 'Made to Order',
     leadTimeNote: 'Dispatched within 7–10 business days',
@@ -930,10 +939,10 @@ export const PRODUCTS: Product[] = [
     category: 'crystal-lace',
     badges: [],
     images: [
-      `${CDN_BASE}/files/nana-lace-abaya-set-4594067.png?v=1781035456&width=1200`,
-      `${CDN_BASE}/files/hind-lace-abaya-set-2776450.png?v=1781035461&width=1200`,
-      `${CDN_BASE}/files/queen-mother-lace-abaya-set-8342864.jpg?v=1781035451&width=1200`,
-      `${CDN_BASE}/files/inner-slip-dress-short-hand-with-nada-abaya-fabric-2495908.png?v=1781035456&width=1200`,
+      '/assets/products/nana-lace-abaya-set.png',
+      '/assets/products/hind-lace-abaya-set.png',
+      '/assets/products/queen-mother-lace-abaya-set.jpg',
+      '/assets/products/atelier-under-abaya-inner.png',
     ],
     availability: 'Made to Order',
     leadTimeNote: 'Dispatched within 7–10 business days',
@@ -966,10 +975,10 @@ export const PRODUCTS: Product[] = [
     category: 'collar-coat',
     badges: ['New'],
     images: [
-      `${CDN_BASE}/files/green-plisse-balloon-sleeve-abaya-4360217.png?v=1781035448&width=1200`,
-      `${CDN_BASE}/files/loujain-collar-abaya-set-5213298.png?v=1781035456&width=1200`,
-      `${CDN_BASE}/files/rahma-pleated-luxury-abaya-set-8067857.png?v=1783371676&width=1200`,
-      `${CDN_BASE}/files/laylat-luxury-open-abaya-set-6307359.png?v=1783371677&width=1200`,
+      '/assets/products/olive-aura-plisse-abaya.png',
+      '/assets/products/loujain-collar-abaya-set.png',
+      '/assets/products/rahma-pleated-luxury-abaya-set.png',
+      '/assets/products/laylat-luxury-open-abaya-set.png',
     ],
     availability: 'Ready for Atelier Dispatch',
     leadTimeNote: 'Dispatched within 3–5 business days',
@@ -1002,10 +1011,10 @@ export const PRODUCTS: Product[] = [
     category: 'collar-coat',
     badges: [],
     images: [
-      `${CDN_BASE}/files/loujain-collar-abaya-set-5213298.png?v=1781035456&width=1200`,
-      `${CDN_BASE}/files/green-plisse-balloon-sleeve-abaya-4360217.png?v=1781035448&width=1200`,
-      `${CDN_BASE}/files/laylat-luxury-open-abaya-set-6307359.png?v=1783371677&width=1200`,
-      `${CDN_BASE}/files/rahma-pleated-luxury-abaya-set-8067857.png?v=1783371676&width=1200`,
+      '/assets/products/loujain-collar-abaya-set.png',
+      '/assets/products/olive-aura-plisse-abaya.png',
+      '/assets/products/laylat-luxury-open-abaya-set.png',
+      '/assets/products/rahma-pleated-luxury-abaya-set.png',
     ],
     availability: 'Ready for Atelier Dispatch',
     leadTimeNote: 'Dispatched within 3–5 business days',
@@ -1038,10 +1047,10 @@ export const PRODUCTS: Product[] = [
     category: 'collar-coat',
     badges: [],
     images: [
-      `${CDN_BASE}/files/rahma-pleated-luxury-abaya-set-8067857.png?v=1783371676&width=1200`,
-      `${CDN_BASE}/files/loujain-collar-abaya-set-5213298.png?v=1781035456&width=1200`,
-      `${CDN_BASE}/files/green-plisse-balloon-sleeve-abaya-4360217.png?v=1781035448&width=1200`,
-      `${CDN_BASE}/files/laylat-luxury-open-abaya-set-6307359.png?v=1783371677&width=1200`,
+      '/assets/products/rahma-pleated-luxury-abaya-set.png',
+      '/assets/products/loujain-collar-abaya-set.png',
+      '/assets/products/olive-aura-plisse-abaya.png',
+      '/assets/products/laylat-luxury-open-abaya-set.png',
     ],
     availability: 'Ready for Atelier Dispatch',
     leadTimeNote: 'Dispatched within 5–7 business days',
@@ -1074,10 +1083,10 @@ export const PRODUCTS: Product[] = [
     category: 'bridal',
     badges: [],
     images: [
-      `${CDN_BASE}/files/al-kimbafarasher-walimahnikkah-bridal-abaya-set-7220919.png?v=1781035449&width=1200`,
-      `${CDN_BASE}/files/queen-mother-luxury-lace-abaya-set-farasher-style-cut-bridal-collection-5328037.png?v=1781161986&width=1200`,
-      `${CDN_BASE}/files/queen-mother-lace-abaya-set-8342864.jpg?v=1781035451&width=1200`,
-      `${CDN_BASE}/files/hind-lace-abaya-set-2776450.png?v=1781035461&width=1200`,
+      '/assets/products/al-kimba-bridal-abaya-set.png',
+      '/assets/products/queen-mother-bridal-abaya-set.png',
+      '/assets/products/queen-mother-lace-abaya-set.jpg',
+      '/assets/products/hind-lace-abaya-set.png',
     ],
     availability: 'Made to Order',
     leadTimeNote: 'Bridal production: at least 4 weeks plus delivery',
@@ -1113,10 +1122,10 @@ export const PRODUCTS: Product[] = [
     category: 'bridal',
     badges: ['New', 'Bestseller'],
     images: [
-      `${CDN_BASE}/files/queen-mother-luxury-lace-abaya-set-farasher-style-cut-bridal-collection-5328037.png?v=1781161986&width=1200`,
-      `${CDN_BASE}/files/al-kimbafarasher-walimahnikkah-bridal-abaya-set-7220919.png?v=1781035449&width=1200`,
-      `${CDN_BASE}/files/queen-mother-lace-abaya-set-8342864.jpg?v=1781035451&width=1200`,
-      `${CDN_BASE}/files/thana-abaya-100-pure-silk-abaya-authentic-certified-swarovski-crystal-gemstones-6162412.png?v=1781035453&width=1200`,
+      '/assets/products/queen-mother-bridal-abaya-set.png',
+      '/assets/products/al-kimba-bridal-abaya-set.png',
+      '/assets/products/queen-mother-lace-abaya-set.jpg',
+      '/assets/products/thana-pure-silk-swarovski-abaya.png',
     ],
     availability: 'Made to Order',
     leadTimeNote: 'Bridal production: at least 4 weeks plus delivery',
@@ -1152,9 +1161,9 @@ export const PRODUCTS: Product[] = [
     category: 'bridal',
     badges: ['New'],
     images: [
-      '/assets/products/jawhara-ivory-capelet-gown.jpg',
-      '/assets/products/aliyah-cathedral-chevron-cape-gown.jpg',
-      '/assets/products/safiya-pearl-drape-capelet-gown.jpg',
+      '/assets/products/jawhara-ivory-capelet-abaya.jpg',
+      '/assets/products/aliyah-cathedral-chevron-cape-abaya.jpg',
+      '/assets/products/safiya-pearl-drape-capelet-abaya.jpg',
     ],
     availability: 'Made to Order',
     leadTimeNote: 'Dispatched within 10–14 business days · Custom bridal sizing',
@@ -1191,7 +1200,7 @@ export const PRODUCTS: Product[] = [
     badges: ['New'],
     images: [
       '/assets/products/nura-crystal-veil-bridal-abaya.jpg',
-      '/assets/products/yasmin-blossom-cape-gown.jpg',
+      '/assets/products/yasmin-blossom-cape-abaya.jpg',
       '/assets/products/maryam-floral-lace-cape-abaya.jpg',
     ],
     availability: 'Made to Order',
@@ -1228,9 +1237,9 @@ export const PRODUCTS: Product[] = [
     category: 'bridal',
     badges: ['New'],
     images: [
-      '/assets/products/safiya-pearl-drape-capelet-gown.jpg',
-      '/assets/products/jawhara-ivory-capelet-gown.jpg',
-      '/assets/products/aliyah-cathedral-chevron-cape-gown.jpg',
+      '/assets/products/safiya-pearl-drape-capelet-abaya.jpg',
+      '/assets/products/jawhara-ivory-capelet-abaya.jpg',
+      '/assets/products/aliyah-cathedral-chevron-cape-abaya.jpg',
     ],
     availability: 'Made to Order',
     leadTimeNote: 'Dispatched within 10–14 business days',
@@ -1266,7 +1275,7 @@ export const PRODUCTS: Product[] = [
     category: 'handbeaded',
     badges: ['New'],
     images: [
-      '/assets/products/samira-noir-cowl-beaded-gown.jpg',
+      '/assets/products/samira-noir-cowl-beaded-abaya.jpg',
       '/assets/products/zaynab-noir-beaded-capelet-1.jpg',
       '/assets/products/soraya-noir-pearl-open-cape-abaya.jpg',
     ],
@@ -1308,7 +1317,7 @@ export const PRODUCTS: Product[] = [
     images: [
       '/assets/products/soraya-noir-pearl-open-cape-abaya.jpg',
       '/assets/products/layali-noir-pearl-cape-abaya.jpg',
-      '/assets/products/samira-noir-cowl-beaded-gown.jpg',
+      '/assets/products/samira-noir-cowl-beaded-abaya.jpg',
     ],
     availability: 'Made to Order',
     leadTimeNote: 'Dispatched within 7–10 business days',
@@ -1345,7 +1354,7 @@ export const PRODUCTS: Product[] = [
     badges: ['New'],
     images: [
       '/assets/products/maryam-floral-lace-cape-abaya.jpg',
-      '/assets/products/yasmin-blossom-cape-gown.jpg',
+      '/assets/products/yasmin-blossom-cape-abaya.jpg',
       '/assets/products/fairouz-pearl-satin-open-abaya.jpg',
     ],
     availability: 'Ready for Atelier Dispatch',
@@ -1384,8 +1393,8 @@ export const PRODUCTS: Product[] = [
     images: [
       '/assets/products/fairouz-pearl-satin-open-abaya.jpg',
       '/assets/products/fairouz-pearl-satin-detail.jpg',
-      '/assets/products/jawhara-ivory-capelet-gown.jpg',
-      '/assets/products/safiya-pearl-drape-capelet-gown.jpg',
+      '/assets/products/jawhara-ivory-capelet-abaya.jpg',
+      '/assets/products/safiya-pearl-drape-capelet-abaya.jpg',
     ],
     availability: 'Ready for Atelier Dispatch',
     leadTimeNote: 'Dispatched within 5–7 business days',
@@ -1421,7 +1430,7 @@ export const PRODUCTS: Product[] = [
     category: 'bridal',
     badges: ['New'],
     images: [
-      '/assets/products/yasmin-blossom-cape-gown.jpg',
+      '/assets/products/yasmin-blossom-cape-abaya.jpg',
       '/assets/products/nura-crystal-veil-bridal-abaya.jpg',
       '/assets/products/maryam-floral-lace-cape-abaya.jpg',
     ],
@@ -1461,7 +1470,7 @@ export const PRODUCTS: Product[] = [
     images: [
       '/assets/products/zaynab-noir-beaded-capelet-1.jpg',
       '/assets/products/zaynab-noir-beaded-capelet-2.jpg',
-      '/assets/products/samira-noir-cowl-beaded-gown.jpg',
+      '/assets/products/samira-noir-cowl-beaded-abaya.jpg',
       '/assets/products/soraya-noir-pearl-open-cape-abaya.jpg',
     ],
     videoUrl: '/assets/aistudio/snapgram.io_d6ogjjoxbzko_1df30aa2.mp4',
@@ -1500,9 +1509,9 @@ export const PRODUCTS: Product[] = [
     category: 'bridal',
     badges: ['New', 'Bestseller'],
     images: [
-      '/assets/products/aliyah-cathedral-chevron-cape-gown.jpg',
-      '/assets/products/safiya-pearl-drape-capelet-gown.jpg',
-      '/assets/products/jawhara-ivory-capelet-gown.jpg',
+      '/assets/products/aliyah-cathedral-chevron-cape-abaya.jpg',
+      '/assets/products/safiya-pearl-drape-capelet-abaya.jpg',
+      '/assets/products/jawhara-ivory-capelet-abaya.jpg',
     ],
     availability: 'Made to Order',
     leadTimeNote: 'Bridal couture piece · Express dispatch in 14–21 business days',
@@ -1725,37 +1734,10 @@ export const ATELIER_FILMS: AtelierFilm[] = [
   },
 ];
 
-export const TESTIMONIALS: Testimonial[] = [
-  {
-    quote:
-      'The Thana Abaya is unlike anything I have ever worn. The silk is impossibly soft and the Swarovski crystals catch every light in the room.',
-    name: 'Amira K.',
-    city: 'Boston, USA',
-  },
-  {
-    quote:
-      'I wore the Queen Mother set to my walimah and received compliments all night. The craftsmanship is unlike anything I have ever seen.',
-    name: 'Fatima A.',
-    city: 'Toronto, Canada',
-  },
-  {
-    quote:
-      'Maison Shamima understood my vision immediately. The custom sizing was perfect and the crystal lace is absolutely breathtaking.',
-    name: 'Zainab M.',
-    city: 'Brampton, Canada',
-  },
-  {
-    quote:
-      'The Hind arrived in the most beautiful packaging and the quality exceeded my expectations completely. I will be ordering again.',
-    name: 'Maryam O.',
-    city: 'London, UK',
-  },
-];
-
 export const JOURNAL_STORIES: JournalStory[] = [
   {
     slug: 'your-bridal-abaya-imagined-by-you',
-    image: `${CDN_BASE}/files/queen-mother-luxury-lace-abaya-set-farasher-style-cut-bridal-collection-5328037.png?v=1781161986&width=900`,
+    image: '/assets/products/queen-mother-bridal-abaya-set.png',
     category: { en: 'Bridal Couture', ar: 'أزياء العروس' },
     title: { en: 'Your Bridal Abaya, Imagined by You', ar: 'عباءة زفافكِ، كما تتخيّلينها' },
     excerpt: {
@@ -1775,7 +1757,7 @@ export const JOURNAL_STORIES: JournalStory[] = [
   },
   {
     slug: 'the-art-of-hand-beading',
-    image: `${CDN_BASE}/files/mahra-luxury-abaya-set-8774173.jpg?v=1794557773&width=900`,
+    image: '/assets/products/mahra-luxury-abaya-set.jpg',
     category: { en: 'The Maison', ar: 'الدار' },
     title: { en: 'The Art of Hand-Beading', ar: 'فنّ التطريز اليدوي' },
     excerpt: {
@@ -1795,7 +1777,7 @@ export const JOURNAL_STORIES: JournalStory[] = [
   },
   {
     slug: 'modern-modesty-made-in-dubai',
-    image: `${CDN_BASE}/files/qamar-in-sage-green-set-8840578.png?v=1781035461&width=900`,
+    image: '/assets/products/qamar-sage-green-abaya-set.png',
     category: { en: 'Styling', ar: 'تنسيق الأزياء' },
     title: { en: 'Modern Abaya Couture, Made in Dubai', ar: 'عباءة الأناقة المعاصرة، في دبي' },
     excerpt: {

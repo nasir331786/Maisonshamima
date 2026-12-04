@@ -48,7 +48,7 @@ export class ErrorBoundary extends React.Component<
 
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-[#F8F4EC] px-6 text-center text-[#14120F]">
-        <p className="eyebrow text-[#806747]">MAISON SHAMIMA</p>
+        <p className="eyebrow text-[#594630]">MAISON SHAMIMA</p>
         <h1 className="mt-4 font-display text-4xl text-[#14120F]">
           Atelier Session Notice
         </h1>

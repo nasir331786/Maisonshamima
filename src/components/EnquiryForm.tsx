@@ -5,7 +5,7 @@ import { useStore } from '../context/StoreContext';
 import { luxButtonClass } from './Motion';
 
 const INPUT_CLASS =
-  'w-full border-b border-[#E8DCC8] bg-transparent py-3 text-sm text-[#14120F] outline-none transition-colors focus:border-[#C2A477] placeholder:text-[#806747]';
+  'w-full border-b border-[#E8DCC8] bg-transparent py-3 text-sm text-[#14120F] outline-none transition-colors focus:border-[#C2A477] placeholder:text-[#594630]';
 
 export function EnquiryForm({
   kind,
@@ -65,7 +65,7 @@ export function EnquiryForm({
   if (submittedRef) {
     return (
       <div className="border border-[#E8DCC8] bg-[#F8F4EC] px-8 py-12 text-center">
-        <p className="eyebrow text-[#806747]">{t('enquiryReference')}</p>
+        <p className="eyebrow text-[#594630]">{t('enquiryReference')}</p>
         <p className="mt-2 font-display text-2xl tracking-wider text-[#14120F]" dir="ltr">
           {submittedRef}
         </p>

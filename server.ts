@@ -21,18 +21,27 @@ import {
   type VideoShowcaseSnapshot,
 } from './src/data/videoLibrary.ts';
 import {
+  COLLECTIONS,
   CURRENCIES,
   formatCurrencyFromUSD,
-  getProductBySlug,
   type CurrencyCode,
 } from './src/data/catalog.ts';
+import {
+  getDb,
+  getDbProductBySlug,
+  listStorefrontProducts,
+  runInTransaction,
+} from './src/server/db.ts';
+import {
+  registerStoreAndAdminRoutes,
+  verifyAdminJwt,
+} from './src/server/adminRoutes.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const STORE_PATH = path.resolve(DATA_DIR, 'recolour-store.json');
 const VIDEO_STORE_PATH = path.resolve(DATA_DIR, 'video-showcase.json');
 const ANALYTICS_STORE_PATH = path.resolve(DATA_DIR, 'analytics-store.json');
-const ORDERS_STORE_PATH = path.resolve(DATA_DIR, 'orders-store.json');
 const LOCAL_PRODUCTS_DIR = path.resolve(process.cwd(), 'public', 'assets', 'products');
 const LOCAL_UPLOADS_DIR = path.resolve(process.cwd(), 'public', 'assets', 'uploads');
 const ALLOWED_CDN_HOSTS = new Set(['www.maisonashshifa.com', 'maisonashshifa.com']);
@@ -275,6 +284,8 @@ function saveAnalyticsState(next: PersistedAnalyticsState): void {
 const analyticsState: PersistedAnalyticsState = loadAnalyticsState();
 
 interface DirectOrderLineItem {
+  productId?: string;
+  sku?: string;
   slug: string;
   name: string;
   size: string;
@@ -290,7 +301,8 @@ interface DirectOrderRecord {
   id: string;
   reference: string;
   createdAt: string;
-  status: 'confirmed' | 'in_preparation' | 'dispatched';
+  status: string;
+  paymentStatus?: string;
   customer: {
     fullName: string;
     email: string;
@@ -304,6 +316,9 @@ interface DirectOrderRecord {
   notes?: string;
   currencyCode: CurrencyCode;
   subtotalUsd: number;
+  discountCode?: string | null;
+  discountAmountUsd?: number;
+  totalUsd?: number;
   formattedTotal: string;
   items: DirectOrderLineItem[];
 }
@@ -315,26 +330,12 @@ const VALID_PAYMENT_METHODS = new Set<string>([
   'Cash on Delivery (UAE & GCC)',
 ]);
 const ORDER_EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+const GCC_COUNTRY_REGEX =
+  /\b(ae|sa|kw|qa|bh|om|uae|united arab emirates|dubai|abu dhabi|sharjah|ajman|fujairah|ras al khaimah|umm al quwain|saudi|saudi arabia|ksa|riyadh|jeddah|dammam|kuwait|qatar|doha|bahrain|manama|oman|muscat)\b/i;
 
-function loadOrdersStore(): DirectOrderRecord[] {
-  try {
-    if (!ORDERS_STORE_PATH.startsWith(DATA_DIR + path.sep)) return [];
-    if (!fs.existsSync(ORDERS_STORE_PATH)) return [];
-    const raw = fs.readFileSync(ORDERS_STORE_PATH, 'utf8');
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as DirectOrderRecord[]) : [];
-  } catch {
-    return [];
-  }
+function isGccDestination(countryText: string): boolean {
+  return GCC_COUNTRY_REGEX.test(countryText.trim());
 }
-
-function saveOrdersStore(orders: DirectOrderRecord[]): void {
-  if (!ORDERS_STORE_PATH.startsWith(DATA_DIR + path.sep)) return;
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(ORDERS_STORE_PATH, JSON.stringify(orders.slice(0, 500), null, 2), 'utf8');
-}
-
-const ordersState: DirectOrderRecord[] = loadOrdersStore();
 
 function validateMediaUrl(raw: unknown, allowEmpty = false): string | null {
   if (typeof raw !== 'string') return allowEmpty ? '' : null;
@@ -398,7 +399,38 @@ function detectUploadedMedia(
 
 const videoState: VideoShowcaseSnapshot = loadVideoState();
 const ipRequestLog = new Map<string, number[]>();
+const endpointRateBuckets = new Map<string, Map<string, number[]>>();
 let billingBlockedKeyHash: string | null = null;
+
+function checkRateLimit(
+  bucketName: string,
+  clientIp: string,
+  maxRequests: number,
+  windowMs: number
+): boolean {
+  const now = Date.now();
+  let bucket = endpointRateBuckets.get(bucketName);
+  if (!bucket) {
+    bucket = new Map<string, number[]>();
+    endpointRateBuckets.set(bucketName, bucket);
+  }
+  const existing = (bucket.get(clientIp) || []).filter((t) => now - t < windowMs);
+  if (existing.length >= maxRequests) {
+    bucket.set(clientIp, existing);
+    return false;
+  }
+  existing.push(now);
+  bucket.set(clientIp, existing);
+  if (bucket.size > 2000) {
+    // Periodic pruning of expired entries
+    for (const [ip, times] of bucket.entries()) {
+      if (times.every((t) => now - t >= windowMs)) {
+        bucket.delete(ip);
+      }
+    }
+  }
+  return true;
+}
 
 function keyFingerprint(apiKey: string): string {
   return crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 16);
@@ -471,6 +503,20 @@ function issueAdminToken(): string {
 }
 
 function verifyAdminToken(token: string): boolean {
+  const jwtPayload = verifyAdminJwt(token, SESSION_SECRET);
+  if (jwtPayload) {
+    try {
+      const db = getDb();
+      const row = db
+        .prepare('SELECT is_active FROM admin_users WHERE id = ? LIMIT 1')
+        .get(jwtPayload.sub) as { is_active?: number } | undefined;
+      if (row && Number(row.is_active) === 1) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
+  }
   const parts = token.split('.');
   if (parts.length !== 2) return false;
   const [encoded, sig] = parts;
@@ -533,11 +579,7 @@ function validateAllowedImageUrl(rawUrl: string): ValidatedImageSource | null {
 }
 
 function getClientIp(req: Request): string {
-  const forwarded = req.header('x-forwarded-for');
-  if (forwarded) {
-    return forwarded.split(',')[0].trim();
-  }
-  return req.ip || 'unknown';
+  return req.ip || req.socket?.remoteAddress || 'unknown';
 }
 
 function buildRecolourPrompt(params: {
@@ -603,9 +645,77 @@ async function fetchAllowlistedImageBase64(source: ValidatedImageSource): Promis
 }
 
 async function startServer() {
+  getDb();
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
+
+  // Security headers compatible with iframe preview and Firebase Auth popups
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    next();
+  });
+
   app.use(express.json({ limit: '1mb' }));
+
+  app.get('/robots.txt', (req, res) => {
+    const host = req.get('host');
+    const origin = host ? `${req.protocol}://${host}` : '';
+    const lines = [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /admin',
+      'Disallow: /account',
+      'Disallow: /auth',
+      'Disallow: /reset-password',
+      'Disallow: /bag',
+      'Disallow: /checkout',
+      'Disallow: /api/',
+      '',
+      `Sitemap: ${origin ? `${origin}/sitemap.xml` : '/sitemap.xml'}`,
+    ];
+    res.type('text/plain').send(lines.join('\n'));
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    const host = req.get('host');
+    const baseUrl = host ? `${req.protocol}://${host}` : 'https://maisonshamima.com';
+    const staticRoutes = [
+      '/',
+      '/shop',
+      '/new-arrivals',
+      '/our-story',
+      '/craftsmanship',
+      '/bespoke',
+      '/contact',
+      '/shipping-returns',
+      '/privacy',
+      '/terms',
+    ];
+    const collectionRoutes = COLLECTIONS.map((c) => `/collections/${c.slug}`);
+    const productRoutes = listStorefrontProducts().map((p) => `/product/${p.slug}`);
+    const allRoutes = [...staticRoutes, ...collectionRoutes, ...productRoutes];
+    const xmlEscape = (str: string) =>
+      str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+    const urlsXml = allRoutes
+      .map(
+        (route) =>
+          `  <url>\n    <loc>${xmlEscape(`${baseUrl}${route}`)}</loc>\n    <changefreq>${route === '/' || route === '/shop' ? 'weekly' : 'monthly'}</changefreq>\n  </url>`
+      )
+      .join('\n');
+    res
+      .type('application/xml')
+      .send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlsXml}\n</urlset>`);
+  });
 
   // Public AI recolouring configuration (no secrets)
   app.get('/api/recolour/config', (_req, res) => {
@@ -954,6 +1064,11 @@ async function startServer() {
 
   // One-time Admin Passcode Claim (only unlocked when ADMIN_PASSCODE env is unset & unclaimed)
   app.post('/api/recolour/admin/claim', (req, res) => {
+    const clientIp = getClientIp(req);
+    if (!checkRateLimit('admin-auth', clientIp, 10, 15 * 60 * 1000)) {
+      res.status(429).json({ ok: false, error: 'Too many authentication attempts. Please try again later.' });
+      return;
+    }
     if (process.env.ADMIN_PASSCODE?.trim()) {
       res.status(409).json({ ok: false, error: 'Admin passcode is managed via server environment.' });
       return;
@@ -963,8 +1078,8 @@ async function startServer() {
       return;
     }
     const passcode = String((req.body as { passcode?: string })?.passcode || '').trim();
-    if (passcode.length < 6) {
-      res.status(400).json({ ok: false, error: 'Passcode must be at least 6 characters.' });
+    if (passcode.length < 8) {
+      res.status(400).json({ ok: false, error: 'Passcode must be at least 8 characters.' });
       return;
     }
     const salt = crypto.randomBytes(16).toString('hex');
@@ -978,6 +1093,11 @@ async function startServer() {
 
   // Admin Sign In
   app.post('/api/recolour/admin/login', (req, res) => {
+    const clientIp = getClientIp(req);
+    if (!checkRateLimit('admin-auth', clientIp, 10, 15 * 60 * 1000)) {
+      res.status(429).json({ ok: false, error: 'Too many authentication attempts. Please try again later.' });
+      return;
+    }
     const passcode = String((req.body as { passcode?: string })?.passcode || '').trim();
     if (!verifyPasscode(passcode)) {
       res.status(401).json({ ok: false, error: 'Invalid Atelier passcode.' });
@@ -1064,7 +1184,14 @@ async function startServer() {
   // Video Campaign & Atelier Showcase CMS APIs
   // ---------------------------------------------------------------------------
   fs.mkdirSync(LOCAL_UPLOADS_DIR, { recursive: true });
-  app.use('/assets/uploads', express.static(LOCAL_UPLOADS_DIR, { maxAge: '7d' }));
+  app.use(
+    '/assets/uploads',
+    express.static(LOCAL_UPLOADS_DIR, {
+      maxAge: '7d',
+      dotfiles: 'ignore',
+      index: false,
+    })
+  );
 
   // Public video configuration (enabled items sorted by displayOrder)
   app.get('/api/videos/config', (_req, res) => {
@@ -1395,6 +1522,11 @@ async function startServer() {
   // Conversion & Video Analytics APIs
   // ---------------------------------------------------------------------------
   app.post('/api/analytics/event', (req, res) => {
+    const clientIp = getClientIp(req);
+    if (!checkRateLimit('analytics', clientIp, 120, 60 * 1000)) {
+      res.status(429).json({ ok: false, error: 'Analytics rate limit exceeded.' });
+      return;
+    }
     const body = (req.body || {}) as {
       eventType?: unknown;
       metadata?: unknown;
@@ -1483,9 +1615,211 @@ async function startServer() {
   });
 
   // ---------------------------------------------------------------------------
-  // Direct Customer Order Placement API
+  // Relational Storefront, Auth & Admin Panel API Routes
+  // ---------------------------------------------------------------------------
+  registerStoreAndAdminRoutes(app, {
+    sessionSecret: SESSION_SECRET,
+    checkRateLimit,
+    getClientIp,
+    detectUploadedMedia,
+    localUploadsDir: LOCAL_UPLOADS_DIR,
+  });
+
+  // ---------------------------------------------------------------------------
+  // Storefront Correspondence Newsletter Subscription API
+  // ---------------------------------------------------------------------------
+  app.post('/api/storefront/newsletter', (req, res) => {
+    const clientIp = getClientIp(req);
+    if (!checkRateLimit('newsletter', clientIp, 10, 15 * 60 * 1000)) {
+      res.status(429).json({
+        ok: false,
+        error: 'Too many subscription attempts. Please wait a few minutes.',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      email?: unknown;
+      regionCode?: unknown;
+      lang?: unknown;
+    };
+    const email = String(body.email ?? '').trim().toLowerCase().slice(0, 254);
+    if (!ORDER_EMAIL_REGEX.test(email)) {
+      res.status(400).json({ ok: false, error: 'Please enter a valid email address.' });
+      return;
+    }
+
+    const rawRegion = String(body.regionCode ?? 'GLOBAL').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const regionCode = (rawRegion || 'GLOBAL').slice(0, 12);
+    const lang = body.lang === 'ar' ? 'ar' : 'en';
+    const now = new Date().toISOString();
+
+    try {
+      const db = getDb();
+      const existing = db
+        .prepare('SELECT id FROM newsletter_subscribers WHERE lower(email) = lower(?) LIMIT 1')
+        .get(email) as { id: string } | undefined;
+
+      if (existing) {
+        db.prepare('UPDATE newsletter_subscribers SET region_code = ?, lang = ? WHERE id = ?').run(
+          regionCode,
+          lang,
+          existing.id
+        );
+        res.json({ ok: true, alreadySubscribed: true });
+        return;
+      }
+
+      db.prepare(
+        `INSERT INTO newsletter_subscribers (id, email, region_code, lang, created_at)
+         VALUES (?, ?, ?, ?, ?)`
+      ).run(`sub-${crypto.randomBytes(6).toString('hex')}`, email, regionCode, lang, now);
+
+      analyticsState.counts.newsletter_subscribe =
+        (analyticsState.counts.newsletter_subscribe ?? 0) + 1;
+      saveAnalyticsState(analyticsState);
+
+      res.status(201).json({ ok: true, alreadySubscribed: false });
+    } catch {
+      res.status(500).json({
+        ok: false,
+        error: 'Unable to record your subscription at this time.',
+      });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Public Client Order Tracking Lookup API (Reference + Matching Email)
+  // ---------------------------------------------------------------------------
+  app.post('/api/orders/lookup', (req, res) => {
+    const clientIp = getClientIp(req);
+    if (!checkRateLimit('order-lookup', clientIp, 12, 60 * 1000)) {
+      res.status(429).json({
+        ok: false,
+        error: 'Too many tracking requests. Please wait a moment and try again.',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      reference?: unknown;
+      email?: unknown;
+    };
+    const reference = String(body.reference ?? '').trim().toUpperCase().slice(0, 48);
+    const email = String(body.email ?? '').trim().toLowerCase().slice(0, 254);
+
+    if (!/^[A-Z0-9-]{6,40}$/.test(reference)) {
+      res.status(400).json({
+        ok: false,
+        error: 'Please enter a valid Maison Shamima order reference.',
+      });
+      return;
+    }
+    if (!ORDER_EMAIL_REGEX.test(email)) {
+      res.status(400).json({
+        ok: false,
+        error: 'Please enter the email address associated with this order.',
+      });
+      return;
+    }
+
+    try {
+      const db = getDb();
+      const row = db
+        .prepare(
+          `SELECT o.*, st.courier_name, st.tracking_number, st.delivery_status,
+                  st.estimated_dispatch, st.shipped_at, st.delivered_at
+           FROM orders o
+           LEFT JOIN shipping_tracking st ON st.order_id = o.id
+           WHERE upper(o.reference) = upper(?)
+           LIMIT 1`
+        )
+        .get(reference) as Record<string, unknown> | undefined;
+
+      if (!row) {
+        res.status(404).json({
+          ok: false,
+          error: 'No matching order was found for that reference and email address.',
+        });
+        return;
+      }
+
+      let customerSnapshot: { email?: string; city?: string; country?: string } = {};
+      try {
+        customerSnapshot = JSON.parse(String(row.customer_snapshot_json || '{}'));
+      } catch {
+        customerSnapshot = {};
+      }
+
+      if (String(customerSnapshot.email ?? '').trim().toLowerCase() !== email) {
+        res.status(404).json({
+          ok: false,
+          error: 'No matching order was found for that reference and email address.',
+        });
+        return;
+      }
+
+      const itemRows = db
+        .prepare('SELECT slug, product_name, size, qty, colour, colour_code, unit_price_usd, line_total_usd FROM order_items WHERE order_id = ?')
+        .all(String(row.id)) as Array<Record<string, unknown>>;
+
+      res.json({
+        ok: true,
+        order: {
+          reference: String(row.reference),
+          createdAt: String(row.created_at),
+          status: String(row.status),
+          paymentStatus: String(row.payment_status),
+          paymentMethod: String(row.payment_method),
+          currencyCode: String(row.currency_code),
+          subtotalUsd: Number(row.subtotal_usd ?? 0),
+          discountAmountUsd: Number(row.discount_amount_usd ?? 0),
+          totalUsd: Number(row.total_usd ?? 0),
+          formattedTotal: String(row.formatted_total ?? ''),
+          destination: {
+            city: String(customerSnapshot.city ?? ''),
+            country: String(customerSnapshot.country ?? ''),
+          },
+          tracking: {
+            courierName: String(row.courier_name ?? ''),
+            trackingNumber: String(row.tracking_number ?? ''),
+            deliveryStatus: String(row.delivery_status ?? row.status ?? 'confirmed'),
+            estimatedDispatch: String(row.estimated_dispatch ?? ''),
+            shippedAt: String(row.shipped_at ?? ''),
+            deliveredAt: String(row.delivered_at ?? ''),
+          },
+          items: itemRows.map((item) => ({
+            slug: String(item.slug ?? ''),
+            name: String(item.product_name ?? ''),
+            size: String(item.size ?? ''),
+            qty: Number(item.qty ?? 1),
+            colour: String(item.colour ?? ''),
+            colourCode: String(item.colour_code ?? '#E8DCC8'),
+            unitPriceUsd: Number(item.unit_price_usd ?? 0),
+            lineTotalUsd: Number(item.line_total_usd ?? 0),
+          })),
+        },
+      });
+    } catch {
+      res.status(500).json({
+        ok: false,
+        error: 'Unable to retrieve order tracking details at this time.',
+      });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Direct Customer Order Placement API (Transactional SQLite + Stock + Discounts)
   // ---------------------------------------------------------------------------
   app.post('/api/orders', (req, res) => {
+    const clientIp = getClientIp(req);
+    if (!checkRateLimit('orders', clientIp, 15, 15 * 60 * 1000)) {
+      res.status(429).json({
+        ok: false,
+        error: 'Too many order submissions from this connection. Please wait a few minutes or contact Private Client Concierge.',
+      });
+      return;
+    }
     const body = (req.body || {}) as {
       customer?: {
         fullName?: unknown;
@@ -1497,6 +1831,7 @@ async function startServer() {
         address?: unknown;
       };
       paymentMethod?: unknown;
+      discountCode?: unknown;
       notes?: unknown;
       currencyCode?: unknown;
       items?: Array<{
@@ -1510,7 +1845,7 @@ async function startServer() {
     };
 
     const fullName = String(body.customer?.fullName ?? '').trim().slice(0, 150);
-    const email = String(body.customer?.email ?? '').trim().slice(0, 254);
+    const email = String(body.customer?.email ?? '').trim().toLowerCase().slice(0, 254);
     const phone = String(body.customer?.phone ?? '').trim().slice(0, 64);
     const country = String(body.customer?.country ?? '').trim().slice(0, 120);
     const city = String(body.customer?.city ?? '').trim().slice(0, 120);
@@ -1520,6 +1855,7 @@ async function startServer() {
     const paymentMethod = VALID_PAYMENT_METHODS.has(rawPayment)
       ? rawPayment
       : 'Private Concierge Invoice & Encrypted Card Link';
+    const discountCode = String(body.discountCode ?? '').trim().toUpperCase().slice(0, 40);
     const notes = String(body.notes ?? '').trim().slice(0, 600);
     const rawCurrency = String(body.currencyCode ?? 'USD').trim().toUpperCase();
     const currencyCode: CurrencyCode = VALID_CURRENCY_SET.has(rawCurrency)
@@ -1545,82 +1881,308 @@ async function startServer() {
       });
       return;
     }
+    if (paymentMethod === 'Cash on Delivery (UAE & GCC)' && !isGccDestination(country)) {
+      res.status(400).json({
+        ok: false,
+        error: 'Cash on Delivery is available exclusively within the UAE and GCC.',
+      });
+      return;
+    }
     if (!Array.isArray(body.items) || body.items.length === 0 || body.items.length > 30) {
       res.status(400).json({ ok: false, error: 'Your order requires at least one abaya piece.' });
       return;
     }
 
-    const verifiedItems: DirectOrderLineItem[] = [];
-    for (const rawLine of body.items) {
-      const slug = String(rawLine?.slug ?? '').trim();
-      const product = getProductBySlug(slug);
-      if (!product) {
-        res.status(400).json({ ok: false, error: `Unknown product selection (${slug}).` });
-        return;
-      }
-      const size = String(rawLine?.size ?? '').trim().slice(0, 32);
-      if (!size) {
-        res.status(400).json({ ok: false, error: `Please select a size for ${product.name}.` });
-        return;
-      }
-      const rawQty = Number(rawLine?.qty ?? 1);
-      const qty = Number.isFinite(rawQty) ? Math.min(50, Math.max(1, Math.round(rawQty))) : 1;
-      const colour = String(rawLine?.colour ?? product.colour).trim().slice(0, 80) || product.colour;
-      const colourCode = String(rawLine?.colourCode ?? '#E8DCC8').trim().slice(0, 32) || '#E8DCC8';
-      const customisationNote = String(rawLine?.customisationNote ?? '').trim().slice(0, 300);
+    try {
+      const result = runInTransaction((db) => {
+        const now = new Date().toISOString();
+        const verifiedItems: DirectOrderLineItem[] = [];
+        const requestedByProductId = new Map<string, number>();
 
-      verifiedItems.push({
-        slug: product.slug,
-        name: product.name,
-        size,
-        qty,
-        colour,
-        colourCode,
-        unitPriceUsd: product.price,
-        lineTotalUsd: product.price * qty,
-        ...(customisationNote ? { customisationNote } : {}),
+        for (const rawLine of body.items || []) {
+          const slug = String(rawLine?.slug ?? '').trim();
+          const product = getDbProductBySlug(slug);
+          if (!product || product.status === 'draft' || product.status === 'archived') {
+            throw new Error(`Product "${slug}" is not currently available.`);
+          }
+          const size = String(rawLine?.size ?? '').trim().slice(0, 32);
+          if (!size) {
+            throw new Error(`Please select a size for ${product.name}.`);
+          }
+          const rawQty = Number(rawLine?.qty ?? 1);
+          const qty = Number.isFinite(rawQty) ? Math.min(50, Math.max(1, Math.round(rawQty))) : 1;
+          const nextTotalQtyForProduct = (requestedByProductId.get(product.id || product.slug) ?? 0) + qty;
+          const availableStock = Number(product.stockQty ?? 0);
+          if (product.status === 'out_of_stock' || availableStock < nextTotalQtyForProduct) {
+            throw new Error(
+              availableStock <= 0
+                ? `${product.name} is currently out of stock.`
+                : `Only ${availableStock} piece(s) of ${product.name} remain in atelier stock.`
+            );
+          }
+          requestedByProductId.set(product.id || product.slug, nextTotalQtyForProduct);
+
+          const colour =
+            String(rawLine?.colour ?? product.colour).trim().slice(0, 80) || product.colour;
+          const colourCode =
+            String(rawLine?.colourCode ?? '#E8DCC8').trim().slice(0, 32) || '#E8DCC8';
+          const customisationNote = String(rawLine?.customisationNote ?? '')
+            .trim()
+            .slice(0, 300);
+
+          verifiedItems.push({
+            productId: product.id,
+            sku: product.sku,
+            slug: product.slug,
+            name: product.name,
+            size,
+            qty,
+            colour,
+            colourCode,
+            unitPriceUsd: product.price,
+            lineTotalUsd: product.price * qty,
+            ...(customisationNote ? { customisationNote } : {}),
+          });
+        }
+
+        const subtotalUsd = verifiedItems.reduce((sum, item) => sum + item.lineTotalUsd, 0);
+        let appliedDiscountCode: string | null = null;
+        let discountAmountUsd = 0;
+
+        if (discountCode) {
+          const dRow = db
+            .prepare('SELECT * FROM discounts WHERE code = ? LIMIT 1')
+            .get(discountCode) as Record<string, unknown> | undefined;
+          if (!dRow || Number(dRow.is_active) !== 1) {
+            throw new Error('Discount code not recognized or inactive.');
+          }
+          if (dRow.starts_at && String(dRow.starts_at) > now) {
+            throw new Error('This privilege code is not active yet.');
+          }
+          if (dRow.expires_at && String(dRow.expires_at) < now) {
+            throw new Error('This privilege code has expired.');
+          }
+          const usageLimit =
+            dRow.usage_limit !== null && dRow.usage_limit !== undefined
+              ? Number(dRow.usage_limit)
+              : null;
+          if (usageLimit !== null && Number(dRow.used_count || 0) >= usageLimit) {
+            throw new Error('This privilege code has reached its redemption limit.');
+          }
+          const minOrder = Number(dRow.min_order_usd || 0);
+          if (subtotalUsd < minOrder) {
+            throw new Error(`Minimum order value of $${minOrder} USD is required for ${discountCode}.`);
+          }
+          const dType = String(dRow.discount_type);
+          const dVal = Number(dRow.value || 0);
+          discountAmountUsd =
+            dType === 'percentage'
+              ? Math.min(subtotalUsd, Math.round((subtotalUsd * dVal) / 100))
+              : Math.min(subtotalUsd, dVal);
+          appliedDiscountCode = String(dRow.code);
+          db.prepare('UPDATE discounts SET used_count = used_count + 1, updated_at = ? WHERE id = ?').run(
+            now,
+            String(dRow.id)
+          );
+        }
+
+        const totalUsd = Math.max(0, subtotalUsd - discountAmountUsd);
+        const formattedTotal = formatCurrencyFromUSD(totalUsd, currencyCode);
+        const orderId = `ord-${crypto.randomBytes(6).toString('hex')}`;
+        const reference = `SHM-ORD-${crypto.randomBytes(2).toString('hex').toUpperCase()}-${Date.now()
+          .toString()
+          .slice(-4)}`;
+
+        // Upsert customer
+        let existingCust = db
+          .prepare('SELECT id FROM customers WHERE lower(email) = lower(?) LIMIT 1')
+          .get(email) as { id: string } | undefined;
+        let customerId = existingCust?.id;
+        if (!customerId) {
+          customerId = `cust-${crypto.randomBytes(6).toString('hex')}`;
+          db.prepare(
+            `INSERT INTO customers (id, email, full_name, phone, country, city, postal_code, address, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ).run(customerId, email, fullName, phone, country, city, postalCode, address, now, now);
+        } else {
+          db.prepare(
+            `UPDATE customers SET full_name = ?, phone = ?, country = ?, city = ?, postal_code = ?, address = ?, updated_at = ?
+             WHERE id = ?`
+          ).run(fullName, phone, country, city, postalCode, address, now, customerId);
+        }
+
+        const customerSnapshot = { fullName, email, phone, country, city, postalCode, address };
+        db.prepare(
+          `INSERT INTO orders (
+            id, reference, customer_id, status, payment_status, payment_method,
+            currency_code, discount_code, discount_amount_usd, subtotal_usd, total_usd,
+            formatted_total, customer_snapshot_json, notes, created_at, updated_at
+          ) VALUES (?, ?, ?, 'confirmed', 'awaiting_invoice', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          orderId,
+          reference,
+          customerId,
+          paymentMethod,
+          currencyCode,
+          appliedDiscountCode,
+          discountAmountUsd,
+          subtotalUsd,
+          totalUsd,
+          formattedTotal,
+          JSON.stringify(customerSnapshot),
+          notes,
+          now,
+          now
+        );
+
+        const insertItem = db.prepare(
+          `INSERT INTO order_items (id, order_id, product_id, slug, product_name, sku, size, qty, colour, colour_code, unit_price_usd, line_total_usd, customisation_note)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        );
+        for (const item of verifiedItems) {
+          insertItem.run(
+            `oi-${crypto.randomBytes(6).toString('hex')}`,
+            orderId,
+            item.productId || null,
+            item.slug,
+            item.name,
+            item.sku || '',
+            item.size,
+            item.qty,
+            item.colour,
+            item.colourCode,
+            item.unitPriceUsd,
+            item.lineTotalUsd,
+            item.customisationNote || ''
+          );
+        }
+
+        // Decrement inventory & log movements
+        for (const [productId, deductQty] of requestedByProductId.entries()) {
+          const inv = db
+            .prepare(
+              'SELECT id, stock_qty FROM inventory WHERE product_id = ? AND variant_id IS NULL LIMIT 1'
+            )
+            .get(productId) as { id: string; stock_qty: number } | undefined;
+          if (inv) {
+            const nextQty = Math.max(0, Number(inv.stock_qty) - deductQty);
+            db.prepare('UPDATE inventory SET stock_qty = ?, updated_at = ? WHERE id = ?').run(
+              nextQty,
+              now,
+              inv.id
+            );
+            db.prepare(
+              `INSERT INTO inventory_movements (id, product_id, delta_qty, balance_after, reason, reference_id, actor_email, created_at)
+               VALUES (?, ?, ?, ?, 'order_placed', ?, ?, ?)`
+            ).run(
+              `mov-${crypto.randomBytes(6).toString('hex')}`,
+              productId,
+              -deductQty,
+              nextQty,
+              reference,
+              email,
+              now
+            );
+            if (nextQty === 0) {
+              db.prepare("UPDATE products SET status = 'out_of_stock', updated_at = ? WHERE id = ?").run(
+                now,
+                productId
+              );
+            }
+          }
+        }
+
+        db.prepare(
+          `INSERT INTO payments (id, order_id, method, status, amount_usd, currency_code, created_at, updated_at)
+           VALUES (?, ?, ?, 'awaiting_invoice', ?, ?, ?, ?)`
+        ).run(
+          `pay-${crypto.randomBytes(6).toString('hex')}`,
+          orderId,
+          paymentMethod,
+          totalUsd,
+          currencyCode,
+          now,
+          now
+        );
+
+        db.prepare(
+          `INSERT INTO shipping_tracking (id, order_id, delivery_status, updated_at)
+           VALUES (?, ?, 'confirmed', ?)`
+        ).run(`shp-${crypto.randomBytes(6).toString('hex')}`, orderId, now);
+
+        const order: DirectOrderRecord = {
+          id: orderId,
+          reference,
+          createdAt: now,
+          status: 'confirmed',
+          paymentStatus: 'awaiting_invoice',
+          customer: customerSnapshot,
+          paymentMethod,
+          ...(notes ? { notes } : {}),
+          currencyCode,
+          subtotalUsd,
+          discountCode: appliedDiscountCode,
+          discountAmountUsd,
+          totalUsd,
+          formattedTotal,
+          items: verifiedItems,
+        };
+        return order;
       });
+
+      analyticsState.counts.order_enquiry = (analyticsState.counts.order_enquiry ?? 0) + 1;
+      saveAnalyticsState(analyticsState);
+
+      res.status(201).json({ ok: true, order: result });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to place order.';
+      res.status(400).json({ ok: false, error: msg });
     }
-
-    const subtotalUsd = verifiedItems.reduce((sum, item) => sum + item.lineTotalUsd, 0);
-    const formattedTotal = formatCurrencyFromUSD(subtotalUsd, currencyCode);
-    const reference = `SHM-ORD-${crypto.randomBytes(2).toString('hex').toUpperCase()}-${Date.now()
-      .toString()
-      .slice(-4)}`;
-
-    const order: DirectOrderRecord = {
-      id: `ord-${crypto.randomBytes(6).toString('hex')}`,
-      reference,
-      createdAt: new Date().toISOString(),
-      status: 'confirmed',
-      customer: {
-        fullName,
-        email,
-        phone,
-        country,
-        city,
-        postalCode,
-        address,
-      },
-      paymentMethod,
-      ...(notes ? { notes } : {}),
-      currencyCode,
-      subtotalUsd,
-      formattedTotal,
-      items: verifiedItems,
-    };
-
-    ordersState.unshift(order);
-    saveOrdersStore(ordersState);
-
-    analyticsState.counts.order_enquiry = (analyticsState.counts.order_enquiry ?? 0) + 1;
-    saveAnalyticsState(analyticsState);
-
-    res.status(201).json({ ok: true, order });
   });
 
   app.get('/api/orders/admin', requireAdminAuth, (_req, res) => {
-    res.json({ ok: true, orders: ordersState.slice(0, 100) });
+    const db = getDb();
+    const rows = db
+      .prepare('SELECT * FROM orders ORDER BY created_at DESC LIMIT 100')
+      .all() as Array<Record<string, unknown>>;
+    const mapped = rows.map((row) => {
+      const items = db
+        .prepare('SELECT * FROM order_items WHERE order_id = ?')
+        .all(String(row.id)) as Array<Record<string, unknown>>;
+      let customer = {};
+      try {
+        customer = JSON.parse(String(row.customer_snapshot_json || '{}'));
+      } catch {
+        customer = {};
+      }
+      return {
+        id: String(row.id),
+        reference: String(row.reference),
+        createdAt: String(row.created_at),
+        status: String(row.status),
+        paymentStatus: String(row.payment_status),
+        customer,
+        paymentMethod: String(row.payment_method),
+        notes: String(row.notes || ''),
+        currencyCode: String(row.currency_code || 'USD'),
+        subtotalUsd: Number(row.subtotal_usd || 0),
+        discountCode: row.discount_code ? String(row.discount_code) : null,
+        discountAmountUsd: Number(row.discount_amount_usd || 0),
+        totalUsd: Number(row.total_usd || 0),
+        formattedTotal: String(row.formatted_total || ''),
+        items: items.map((it) => ({
+          slug: String(it.slug),
+          name: String(it.product_name),
+          size: String(it.size),
+          qty: Number(it.qty),
+          colour: String(it.colour),
+          colourCode: String(it.colour_code),
+          unitPriceUsd: Number(it.unit_price_usd),
+          lineTotalUsd: Number(it.line_total_usd),
+        })),
+      };
+    });
+    res.json({ ok: true, orders: mapped });
   });
 
   // Ensure unknown /api/* routes & errors return JSON instead of SPA HTML
@@ -1630,8 +2192,12 @@ async function startServer() {
 
   app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
     if (req.path.startsWith('/api')) {
-      const message = err instanceof Error ? err.message : 'Unexpected server error.';
-      res.status(500).json({ ok: false, code: 'SERVER_ERROR', error: message });
+      console.error('[Maison Shamima API Error]', err instanceof Error ? err.message : err);
+      res.status(500).json({
+        ok: false,
+        code: 'SERVER_ERROR',
+        error: 'An unexpected error occurred. Please try again.',
+      });
       return;
     }
     next(err);

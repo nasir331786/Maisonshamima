@@ -11,19 +11,48 @@ import { BrandWordmark } from './BrandWordmark';
 
 export function Footer() {
   const { t, pick } = useLang();
-  const { regionCode, currencyCode, whatsappConfig, setCookiePreference, trackEvent } = useStore();
+  const { regionCode, currencyCode, whatsappConfig, siteContent, setCookiePreference, trackEvent } = useStore();
   const [email, setEmail] = useState('');
-  const [subscribed, setSubscribed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [subscribedMessage, setSubscribedMessage] = useState('');
+  const [subscribeError, setSubscribeError] = useState('');
 
   const currentRegion =
     INTERNATIONAL_REGIONS.find((r) => r.code === regionCode) ?? INTERNATIONAL_REGIONS[0];
 
-  const handleSubscribe = (e: React.FormEvent) => {
+  const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) return;
-    setSubscribed(true);
-    setEmail('');
-    trackEvent('newsletter_subscribe', { region: regionCode });
+    const cleaned = email.trim();
+    if (!cleaned || submitting) return;
+    setSubscribeError('');
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/storefront/newsletter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: cleaned,
+          regionCode,
+          lang: document.documentElement.lang === 'ar' ? 'ar' : 'en',
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        alreadySubscribed?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setSubscribeError(data.error || t('subscribeFailed'));
+        return;
+      }
+      setSubscribedMessage(data.alreadySubscribed ? t('alreadySubscribed') : t('subscribed'));
+      setEmail('');
+      trackEvent('newsletter_subscribe', { region: regionCode });
+    } catch {
+      setSubscribeError(t('subscribeFailed'));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -32,33 +61,45 @@ export function Footer() {
       <div className="border-b border-[#F8F4EC]/10">
         <div className="mx-auto flex max-w-3xl flex-col items-center px-6 py-16 text-center">
           <BrandWordmark variant="crest" tone="light" showDescriptor />
-          <p className="eyebrow mt-8 text-[#C2A477]">{t('newsletterTitle')}</p>
-          <p className="mt-3 max-w-md text-sm text-[#E8DCC8]/80">{t('newsletterBody')}</p>
-          {subscribed ? (
-            <p className="mt-8 font-display text-2xl text-[#F8F4EC]">{t('subscribed')}</p>
+          <p className="eyebrow mt-8 text-[#C2A477]">
+            {pick(siteContent.footerContent.newsletterTitle) || t('newsletterTitle')}
+          </p>
+          <p className="mt-3 max-w-md text-sm text-[#E8DCC8]/80">
+            {pick(siteContent.footerContent.newsletterBody) || t('newsletterBody')}
+          </p>
+          {subscribedMessage ? (
+            <p className="mt-8 font-display text-2xl text-[#F8F4EC]">{subscribedMessage}</p>
           ) : (
             <form
-              onSubmit={handleSubscribe}
-              className="mt-8 flex w-full max-w-md border-b border-[#F8F4EC]/30 transition-colors focus-within:border-[#C2A477]"
+              onSubmit={(e) => void handleSubscribe(e)}
+              className="mt-8 w-full max-w-md"
             >
-              <label htmlFor="footer-newsletter" className="sr-only">
-                {t('formEmail')}
-              </label>
-              <input
-                id="footer-newsletter"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={t('formEmail')}
-                className="min-w-0 flex-1 bg-transparent py-3 text-sm text-[#F8F4EC] outline-none placeholder:text-[#806747]"
-              />
-              <button
-                type="submit"
-                className="eyebrow px-3 py-3 text-[#C2A477] transition-colors hover:text-[#F8F4EC] cursor-pointer"
-              >
-                {t('subscribe')}
-              </button>
+              <div className="flex w-full border-b border-[#F8F4EC]/30 transition-colors focus-within:border-[#C2A477]">
+                <label htmlFor="footer-newsletter" className="sr-only">
+                  {t('formEmail')}
+                </label>
+                <input
+                  id="footer-newsletter"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={t('formEmail')}
+                  className="min-w-0 flex-1 bg-transparent py-3 text-sm text-[#F8F4EC] outline-none placeholder:text-[#E8DCC8]/55"
+                />
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="eyebrow min-h-[44px] px-3 py-3 text-[#C2A477] transition-colors hover:text-[#F8F4EC] disabled:opacity-60 cursor-pointer"
+                >
+                  {submitting ? t('loading') : t('subscribe')}
+                </button>
+              </div>
+              {subscribeError && (
+                <p role="alert" className="mt-2.5 text-xs text-[#E8B4B8]">
+                  {subscribeError}
+                </p>
+              )}
             </form>
           )}
         </div>
@@ -76,9 +117,11 @@ export function Footer() {
           >
             شَمِيمَة
           </p>
-          <p className="eyebrow mt-8 text-[#F8F4EC]">{t('footerTag')}</p>
+          <p className="eyebrow mt-8 text-[#F8F4EC]">
+            {pick(siteContent.footerContent.tagline) || t('footerTag')}
+          </p>
           <p className="mt-3 max-w-sm text-sm leading-relaxed text-[#E8DCC8]/75">
-            {t('heroStatement')}
+            {pick(siteContent.hero.statement) || t('heroStatement')}
           </p>
           <div className="mt-6 max-w-sm border-t border-[#F8F4EC]/10 pt-5">
             <p className="text-xs text-[#E8DCC8]/80">
@@ -133,6 +176,11 @@ export function Footer() {
           <p className="eyebrow mb-5 text-[#C2A477]">{t('footerClient')}</p>
           <ul className="space-y-3 text-sm text-[#E8DCC8]/80">
             <li>
+              <Link to="/track-order" className="transition-colors hover:text-[#F8F4EC]">
+                {t('trackOrder')}
+              </Link>
+            </li>
+            <li>
               <Link to="/contact" className="transition-colors hover:text-[#F8F4EC]">
                 {t('privateServices')}
               </Link>
@@ -173,24 +221,66 @@ export function Footer() {
             </li>
             <li>
               <a
-                href={buildWhatsAppUrl(undefined, whatsappConfig.contactNumber)}
+                href={buildWhatsAppUrl(
+                  undefined,
+                  siteContent.contactDetails.whatsappNumber || whatsappConfig.contactNumber
+                )}
                 target="_blank"
                 rel="noreferrer"
                 className="transition-colors hover:text-[#C2A477]"
                 dir="ltr"
               >
-                WhatsApp · {WHATSAPP_DISPLAY}
+                WhatsApp · {siteContent.contactDetails.whatsappDisplay || WHATSAPP_DISPLAY}
               </a>
             </li>
+            {siteContent.contactDetails.email && (
+              <li>
+                <a
+                  href={`mailto:${siteContent.contactDetails.email}`}
+                  className="transition-colors hover:text-[#C2A477]"
+                  dir="ltr"
+                >
+                  {siteContent.contactDetails.email}
+                </a>
+              </li>
+            )}
+            {(siteContent.contactDetails.instagramUrl || siteContent.contactDetails.tiktokUrl || siteContent.contactDetails.pinterestUrl) && (
+              <li className="flex flex-wrap gap-3 pt-1 text-xs text-[#C2A477]">
+                {siteContent.contactDetails.instagramUrl && (
+                  <a href={siteContent.contactDetails.instagramUrl} target="_blank" rel="noreferrer" className="hover:text-[#F8F4EC]">
+                    Instagram
+                  </a>
+                )}
+                {siteContent.contactDetails.tiktokUrl && (
+                  <a href={siteContent.contactDetails.tiktokUrl} target="_blank" rel="noreferrer" className="hover:text-[#F8F4EC]">
+                    TikTok
+                  </a>
+                )}
+                {siteContent.contactDetails.pinterestUrl && (
+                  <a href={siteContent.contactDetails.pinterestUrl} target="_blank" rel="noreferrer" className="hover:text-[#F8F4EC]">
+                    Pinterest
+                  </a>
+                )}
+              </li>
+            )}
           </ul>
         </div>
       </div>
 
       {/* Bottom Legal Bar */}
       <div className="border-t border-[#F8F4EC]/10 px-6 py-6 text-center text-xs text-[#E8DCC8]/75">
-        <p>
-          © {new Date().getFullYear()} Maison Shamima. {t('rights')}
-        </p>
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-center gap-2 sm:flex-row sm:justify-between">
+          <p>
+            © {new Date().getFullYear()} Maison Shamima.{' '}
+            {pick(siteContent.footerContent.rights) || t('rights')}
+          </p>
+          <Link
+            to="/track-order"
+            className="text-xs uppercase tracking-[0.18em] text-[#E8DCC8]/80 transition-colors hover:text-[#C2A477]"
+          >
+            {t('trackOrder')}
+          </Link>
+        </div>
       </div>
     </footer>
   );

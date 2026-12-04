@@ -140,14 +140,14 @@ export function SizeGuideModal({
             {/* Header */}
             <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[#E8DCC8] bg-[#F8F4EC]/95 px-6 py-6 backdrop-blur-sm md:px-10">
               <div>
-                <p className="eyebrow text-[#806747]">Maison Shamima</p>
+                <p className="eyebrow text-[#594630]">Maison Shamima</p>
                 <h2
                   id="maison-size-guide-title"
                   className="mt-2 font-display text-3xl text-[#14120F] md:text-4xl"
                 >
                   {t('sizeGuideTitle')}
                 </h2>
-                <p className="mt-1 font-display text-lg italic text-[#806747] rtl:not-italic">
+                <p className="mt-1 font-display text-lg italic text-[#594630] rtl:not-italic">
                   {t('sizeGuideSubtitle')}
                 </p>
               </div>
@@ -155,7 +155,7 @@ export function SizeGuideModal({
                 type="button"
                 onClick={onClose}
                 aria-label={t('close')}
-                className="flex h-10 w-10 shrink-0 items-center justify-center border border-[#E8DCC8] text-[#14120F] transition-colors hover:border-[#C2A477] hover:bg-[#C2A477] cursor-pointer"
+                className="flex h-11 w-11 shrink-0 items-center justify-center border border-[#E8DCC8] text-[#14120F] transition-colors hover:border-[#C2A477] hover:bg-[#C2A477] cursor-pointer"
               >
                 <X className="h-4 w-4" strokeWidth={1.4} />
               </button>
@@ -164,7 +164,7 @@ export function SizeGuideModal({
             <div className="px-6 py-8 md:px-10">
               {/* Unit Toggle + Reference Notice */}
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <p className="max-w-xl text-xs leading-relaxed text-[#806747]">
+                <p className="max-w-xl text-xs leading-relaxed text-[#594630]">
                   {t('sizeGuideReferenceNote')}
                 </p>
 
@@ -180,7 +180,7 @@ export function SizeGuideModal({
                     className={`eyebrow px-4 py-2 text-[0.65rem] transition-colors cursor-pointer ${
                       unit === 'cm'
                         ? 'bg-[#14120F] text-[#F8F4EC]'
-                        : 'text-[#806747] hover:text-[#14120F]'
+                        : 'text-[#594630] hover:text-[#14120F]'
                     }`}
                   >
                     {t('centimetres')}
@@ -192,7 +192,7 @@ export function SizeGuideModal({
                     className={`eyebrow px-4 py-2 text-[0.65rem] transition-colors cursor-pointer ${
                       unit === 'in'
                         ? 'bg-[#14120F] text-[#F8F4EC]'
-                        : 'text-[#806747] hover:text-[#14120F]'
+                        : 'text-[#594630] hover:text-[#14120F]'
                     }`}
                   >
                     {t('inches')}
@@ -208,10 +208,10 @@ export function SizeGuideModal({
                       <th className="eyebrow px-4 py-3.5 text-start font-medium text-[#14120F]">
                         {t('size')}
                       </th>
-                      <th className="eyebrow px-4 py-3.5 text-start font-medium text-[#806747]">
+                      <th className="eyebrow px-4 py-3.5 text-start font-medium text-[#594630]">
                         US
                       </th>
-                      <th className="eyebrow px-4 py-3.5 text-start font-medium text-[#806747]">
+                      <th className="eyebrow px-4 py-3.5 text-start font-medium text-[#594630]">
                         UK
                       </th>
                       <th className="eyebrow px-4 py-3.5 text-start font-medium text-[#14120F]">
@@ -245,8 +245,8 @@ export function SizeGuideModal({
                         <td className="px-4 py-3.5 font-medium whitespace-nowrap text-[#14120F]">
                           {row.size}
                         </td>
-                        <td className="px-4 py-3.5 text-[#806747]">{row.us}</td>
-                        <td className="px-4 py-3.5 text-[#806747]">{row.uk}</td>
+                        <td className="px-4 py-3.5 text-[#594630]">{row.us}</td>
+                        <td className="px-4 py-3.5 text-[#594630]">{row.uk}</td>
                         <td className="px-4 py-3.5 text-[#14120F]">
                           {unit === 'cm' ? row.bustCm : row.bustIn}
                         </td>
@@ -351,13 +351,13 @@ export function SizeGuideModal({
                 </div>
 
                 <div className="space-y-5 md:col-span-8">
-                  <p className="eyebrow text-[#806747]">{t('howToMeasure')}</p>
+                  <p className="eyebrow text-[#594630]">{t('howToMeasure')}</p>
                   <div className="grid gap-5 sm:grid-cols-3">
                     <div>
                       <p className="font-display text-lg text-[#14120F]">
                         01. {t('measureStep1Title')}
                       </p>
-                      <p className="mt-1.5 text-xs leading-relaxed text-[#806747]">
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#594630]">
                         {t('measureStep1Body')}
                       </p>
                     </div>
@@ -365,7 +365,7 @@ export function SizeGuideModal({
                       <p className="font-display text-lg text-[#14120F]">
                         02. {t('measureStep2Title')}
                       </p>
-                      <p className="mt-1.5 text-xs leading-relaxed text-[#806747]">
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#594630]">
                         {t('measureStep2Body')}
                       </p>
                     </div>
@@ -373,7 +373,7 @@ export function SizeGuideModal({
                       <p className="font-display text-lg text-[#14120F]">
                         03. {t('measureStep3Title')}
                       </p>
-                      <p className="mt-1.5 text-xs leading-relaxed text-[#806747]">
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#594630]">
                         {t('measureStep3Body')}
                       </p>
                     </div>

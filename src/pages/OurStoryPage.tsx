@@ -5,17 +5,20 @@ import {
   STORY_DETAIL_IMAGE,
 } from '../data/catalog';
 import { useLang } from '../context/LanguageContext';
+import { useStore } from '../context/StoreContext';
 import { LuxuryImage } from '../components/BrandWordmark';
 import { LuxButton, PageHero, Reveal, SectionHeading, SilkCurtainReveal } from '../components/Motion';
 
 export function OurStoryPage() {
   const { t, pick } = useLang();
+  const { siteContent } = useStore();
+  const story = siteContent.storyContent;
 
   return (
     <>
       <PageHero
         label={t('navStory')}
-        title={t('philosophyTitle')}
+        title={pick(story.headline) || t('philosophyTitle')}
         image={STORY_ATELIER_IMAGE}
         arabicWord="شَمِيمَة"
       />
@@ -23,18 +26,21 @@ export function OurStoryPage() {
       {/* Brand Story */}
       <section className="mx-auto max-w-3xl px-6 py-20 text-center md:py-28">
         <Reveal>
-          <p className="eyebrow text-[#806747]">{t('philosophyLabel')}</p>
+          <p className="eyebrow text-[#594630]">{pick(story.eyebrow) || t('philosophyLabel')}</p>
           <p className="mt-7 font-display text-2xl leading-relaxed text-[#14120F] md:text-3xl">
-            {t('philosophy1')}
+            {pick(story.intro) || t('philosophy1')}
           </p>
-          <p className="mt-7 text-sm leading-relaxed text-[#806747] md:text-base">
-            {t('philosophy2')}
+          <p className="mt-7 text-sm leading-relaxed text-[#594630] md:text-base">
+            {pick(story.paragraphOne) || t('philosophy2')}
+          </p>
+          <p className="mt-5 text-sm leading-relaxed text-[#594630] md:text-base">
+            {pick(story.paragraphTwo)}
           </p>
           <p className="mt-5 font-display text-xl italic text-[#29211C] rtl:not-italic">
-            {t('philosophy3')}
+            {pick(story.quote) || t('philosophy3')}
           </p>
           <p className="eyebrow mt-8 text-[#C2A477]">
-            MAISON SHAMIMA — {t('footerTag')}
+            MAISON SHAMIMA — {pick(siteContent.footerContent.tagline) || t('footerTag')}
           </p>
         </Reveal>
       </section>
@@ -52,15 +58,15 @@ export function OurStoryPage() {
           </SilkCurtainReveal>
         </Reveal>
         <Reveal delay={120}>
-          <p className="eyebrow text-[#806747]">{t('approachLabel')}</p>
+          <p className="eyebrow text-[#594630]">{t('approachLabel')}</p>
           <h2 className="mt-4 font-display text-4xl leading-tight text-[#14120F] md:text-5xl">
             {t('craftTitle')}
           </h2>
           <div className="hairline mt-6" />
-          <p className="mt-6 text-sm leading-relaxed text-[#806747] md:text-base">
+          <p className="mt-6 text-sm leading-relaxed text-[#594630] md:text-base">
             {t('craftBody1')}
           </p>
-          <p className="mt-4 text-sm leading-relaxed text-[#806747] md:text-base">
+          <p className="mt-4 text-sm leading-relaxed text-[#594630] md:text-base">
             {t('craftBody2')}
           </p>
         </Reveal>
@@ -90,12 +96,12 @@ export function OurStoryPage() {
                   </SilkCurtainReveal>
                 </div>
                 <div className="md:col-span-7">
-                  <p className="eyebrow text-[#806747]">{pick(story.category)}</p>
+                  <p className="eyebrow text-[#594630]">{pick(story.category)}</p>
                   <h3 className="mt-3 font-display text-3xl text-[#14120F]">
                     {pick(story.title)}
                   </h3>
                   <div className="hairline my-5" />
-                  <div className="space-y-4 text-sm leading-relaxed text-[#806747] md:text-base">
+                  <div className="space-y-4 text-sm leading-relaxed text-[#594630] md:text-base">
                     {story.body.map((para, i) => (
                       <p key={i}>{pick(para)}</p>
                     ))}

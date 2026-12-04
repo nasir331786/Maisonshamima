@@ -139,7 +139,7 @@ export function SectionHeading({
 
   return (
     <div className={`text-center ${className}`}>
-      <p className={`eyebrow ${light ? 'text-[#C2A477]' : 'text-[#806747]'}`}>{label}</p>
+      <p className={`eyebrow ${light ? 'text-[#C2A477]' : 'text-[#594630]'}`}>{label}</p>
       <h2
         className={`mt-4 font-display text-3xl leading-tight sm:text-4xl md:text-5xl ${
           light ? 'text-[#F8F4EC]' : 'text-[#14120F]'
@@ -240,13 +240,13 @@ export function PageHero({
   return (
     <section className="mx-auto max-w-3xl px-6 pt-20 pb-12 text-center md:pt-28">
       <Reveal immediate>
-        <p className="eyebrow text-[#806747]">{label}</p>
+        <p className="eyebrow text-[#594630]">{label}</p>
         <h1 className="mt-4 font-display text-4xl leading-tight text-[#14120F] sm:text-5xl md:text-6xl">
           {title}
         </h1>
         <div className="hairline mx-auto mt-6" />
         {intro && (
-          <p className="mx-auto mt-6 max-w-xl text-sm leading-relaxed text-[#806747] md:text-base">
+          <p className="mx-auto mt-6 max-w-xl text-sm leading-relaxed text-[#594630] md:text-base">
             {intro}
           </p>
         )}

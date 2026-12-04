@@ -4,7 +4,6 @@ import { Minus, Plus } from 'lucide-react';
 import {
   buildWhatsAppUrl,
   formatUSD,
-  getProductBySlug,
   INTERNATIONAL_REGIONS,
 } from '../data/catalog';
 import { useLang } from '../context/LanguageContext';
@@ -25,20 +24,21 @@ export function BagPage() {
     setExpressBuyLine,
     whatsappConfig,
     previewMemoryCache,
+    getProductBySlugLive,
   } = useStore();
 
   const currentRegion =
     INTERNATIONAL_REGIONS.find((r) => r.code === regionCode) ?? INTERNATIONAL_REGIONS[0];
 
   const subtotal = lines.reduce((sum, item) => {
-    const p = getProductBySlug(item.slug);
+    const p = getProductBySlugLive(item.slug);
     return sum + (p?.price ?? 0) * item.qty;
   }, 0);
 
   const message = [
     'Hello Maison Shamima, I would like to order:',
     ...lines.map((item) => {
-      const p = getProductBySlug(item.slug);
+      const p = getProductBySlugLive(item.slug);
       if (!p) return '';
       const chosenShade = item.colour || p.colour;
       const chosenCode = item.colourCode || item.customisation?.colourCode || '';
@@ -91,7 +91,7 @@ export function BagPage() {
           <div className="grid gap-14 lg:grid-cols-3">
             <ul className="divide-y divide-[#E8DCC8] border-y border-[#E8DCC8] lg:col-span-2">
               {lines.map((line) => {
-                const product = getProductBySlug(line.slug);
+                const product = getProductBySlugLive(line.slug);
                 if (!product) return null;
                 const displayColour = line.colour || product.colour;
                 const displayCode =
@@ -164,11 +164,11 @@ export function BagPage() {
                             onClick={() =>
                               setQty(line.slug, line.size, line.qty - 1, line.colour)
                             }
-                            className="flex h-9 w-9 items-center justify-center text-[#14120F] cursor-pointer"
+                            className="flex h-11 w-11 items-center justify-center text-[#14120F] transition-colors hover:bg-[#E8DCC8]/40 cursor-pointer"
                           >
-                            <Minus className="h-3 w-3" />
+                            <Minus className="h-3.5 w-3.5" />
                           </button>
-                          <span className="w-7 text-center tabular-nums text-sm">
+                          <span className="w-8 text-center tabular-nums text-sm">
                             {line.qty}
                           </span>
                           <button
@@ -177,9 +177,9 @@ export function BagPage() {
                             onClick={() =>
                               setQty(line.slug, line.size, line.qty + 1, line.colour)
                             }
-                            className="flex h-9 w-9 items-center justify-center text-[#14120F] cursor-pointer"
+                            className="flex h-11 w-11 items-center justify-center text-[#14120F] transition-colors hover:bg-[#E8DCC8]/40 cursor-pointer"
                           >
-                            <Plus className="h-3 w-3" />
+                            <Plus className="h-3.5 w-3.5" />
                           </button>
                         </div>
 
@@ -237,6 +237,13 @@ export function BagPage() {
                 {t('proceedToCheckout')}
               </Link>
 
+              <Link
+                to="/shop"
+                className={luxButtonClass('outline', 'mt-3 w-full')}
+              >
+                {t('continueShopping')}
+              </Link>
+
               <a
                 href={whatsAppUrl}
                 target="_blank"
@@ -257,17 +264,10 @@ export function BagPage() {
                       .join(', '),
                   })
                 }
-                className={luxButtonClass('outline', 'mt-3 w-full')}
-              >
-                {t('placeOrder')}
-              </a>
-
-              <Link
-                to="/shop"
                 className="mt-4 block text-center text-xs text-[#594630] underline underline-offset-4 hover:text-[#14120F]"
               >
-                {t('continueShopping')}
-              </Link>
+                {t('askConcierge')}
+              </a>
             </aside>
           </div>
         )}

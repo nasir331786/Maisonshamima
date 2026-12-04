@@ -13,7 +13,6 @@ import {
   ABAYA_SIZES,
   buildWhatsAppUrl,
   formatUSD,
-  getProductBySlug,
   INTERNATIONAL_REGIONS,
 } from '../data/catalog';
 import { useLang } from '../context/LanguageContext';
@@ -39,6 +38,9 @@ interface ConfirmedOrderResponse {
   notes?: string;
   currencyCode: string;
   subtotalUsd: number;
+  discountCode?: string | null;
+  discountAmountUsd?: number;
+  totalUsd?: number;
   formattedTotal: string;
   items: Array<{
     slug: string;
@@ -89,10 +91,15 @@ const PAYMENT_METHODS = [
   },
 ] as const;
 
+const COD_PAYMENT_ID = 'Cash on Delivery (UAE & GCC)';
+const GCC_REGION_CODES = new Set(['AE', 'SA', 'KW', 'QA', 'BH', 'OM']);
+const GCC_COUNTRY_REGEX =
+  /\b(ae|sa|kw|qa|bh|om|uae|united arab emirates|dubai|abu dhabi|sharjah|ajman|fujairah|ras al khaimah|umm al quwain|saudi|saudi arabia|ksa|riyadh|jeddah|dammam|kuwait|qatar|doha|bahrain|manama|oman|muscat|gcc)\b/i;
+
 const EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
 const FIELD_INPUT =
-  'mt-1.5 w-full border border-[#E8DCC8] bg-white/75 px-3.5 py-2.5 text-sm text-[#14120F] outline-none transition-colors focus:border-[#C2A477] placeholder:text-[#806747]/70';
+  'mt-1.5 w-full border border-[#E8DCC8] bg-white/75 px-3.5 py-2.5 text-sm text-[#14120F] outline-none transition-colors focus:border-[#C2A477] placeholder:text-[#594630]/70';
 
 export function CheckoutPage() {
   const { t, pick } = useLang();
@@ -112,6 +119,8 @@ export function CheckoutPage() {
     whatsappConfig,
     previewMemoryCache,
     showToast,
+    getProductBySlugLive,
+    refreshCatalog,
   } = useStore();
 
   const isExpressMode =
@@ -148,6 +157,17 @@ export function CheckoutPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<ConfirmedOrderResponse | null>(null);
 
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedDiscount, setAppliedDiscount] = useState<{
+    code: string;
+    title: string;
+    discountType: 'percentage' | 'fixed';
+    value: number;
+    discountAmountUsd: number;
+  } | null>(null);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [promoChecking, setPromoChecking] = useState(false);
+
   useEffect(() => {
     if (profile) {
       setFullName((prev) => prev || profile.full_name || '');
@@ -168,14 +188,62 @@ export function CheckoutPage() {
     }
   };
 
+  const isCodEligible =
+    GCC_REGION_CODES.has(regionCode) || GCC_COUNTRY_REGEX.test(country);
+
+  useEffect(() => {
+    if (!isCodEligible && paymentMethod === COD_PAYMENT_ID) {
+      setPaymentMethod(PAYMENT_METHODS[0].id);
+    }
+  }, [isCodEligible, paymentMethod]);
+
   const subtotalUsd = useMemo(
     () =>
       checkoutLines.reduce((sum, item) => {
-        const p = getProductBySlug(item.slug);
+        const p = getProductBySlugLive(item.slug);
         return sum + (p?.price ?? 0) * item.qty;
       }, 0),
-    [checkoutLines]
+    [checkoutLines, getProductBySlugLive]
   );
+
+  const discountUsd = appliedDiscount ? Math.min(subtotalUsd, appliedDiscount.discountAmountUsd) : 0;
+  const finalTotalUsd = Math.max(0, subtotalUsd - discountUsd);
+
+  const handleApplyPromo = async () => {
+    const code = promoInput.trim().toUpperCase();
+    if (!code) return;
+    setPromoError(null);
+    setPromoChecking(true);
+    try {
+      const res = await fetch('/api/storefront/discounts/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, subtotalUsd }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        discount?: {
+          code: string;
+          title: string;
+          discountType: 'percentage' | 'fixed';
+          value: number;
+          discountAmountUsd: number;
+        };
+      };
+      if (!res.ok || !data.ok || !data.discount) {
+        setAppliedDiscount(null);
+        setPromoError(data.error || 'Unable to apply privilege code.');
+        return;
+      }
+      setAppliedDiscount(data.discount);
+      showToast('Privilege code applied', data.discount.code);
+    } catch {
+      setPromoError('Unable to validate code right now.');
+    } finally {
+      setPromoChecking(false);
+    }
+  };
 
   const buildCustomNote = (item: BagLine) =>
     [
@@ -234,10 +302,11 @@ export function CheckoutPage() {
           address: address.trim(),
         },
         paymentMethod,
+        discountCode: appliedDiscount?.code || undefined,
         notes: notes.trim(),
         currencyCode,
         items: checkoutLines.map((line) => {
-          const p = getProductBySlug(line.slug);
+          const p = getProductBySlugLive(line.slug);
           return {
             slug: line.slug,
             size: line.size,
@@ -296,6 +365,7 @@ export function CheckoutPage() {
       } else {
         clearBag();
       }
+      void refreshCatalog();
       showToast(`${t('orderConfirmedTitle')} · ${confirmed.reference}`);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
@@ -337,7 +407,7 @@ export function CheckoutPage() {
                 <Check className="h-6 w-6" />
               </div>
               <BrandWordmark variant="compact" tone="dark" className="mt-5" />
-              <p className="eyebrow mt-4 text-[#806747]">{t('orderConfirmedEyebrow')}</p>
+              <p className="eyebrow mt-4 text-[#594630]">{t('orderConfirmedEyebrow')}</p>
               <h2 className="mt-2 font-display text-3xl text-[#14120F]" dir="ltr">
                 {confirmedOrder.reference}
               </h2>
@@ -348,7 +418,7 @@ export function CheckoutPage() {
 
             <div className="mt-8 grid gap-8 border-b border-[#E8DCC8] pb-8 text-sm md:grid-cols-2">
               <div>
-                <p className="eyebrow text-[0.58rem] text-[#806747]">{t('shippingDetailsLabel')}</p>
+                <p className="eyebrow text-[0.58rem] text-[#594630]">{t('shippingDetailsLabel')}</p>
                 <p className="mt-2 font-medium text-[#14120F]" dir="ltr">
                   {confirmedOrder.customer.fullName}
                 </p>
@@ -364,7 +434,7 @@ export function CheckoutPage() {
                 </p>
               </div>
               <div>
-                <p className="eyebrow text-[0.58rem] text-[#806747]">{t('paymentMethodLabel')}</p>
+                <p className="eyebrow text-[0.58rem] text-[#594630]">{t('paymentMethodLabel')}</p>
                 <p className="mt-2 text-sm text-[#14120F]">{confirmedOrder.paymentMethod}</p>
                 <p className="mt-2 text-xs text-[#594630]">
                   {t('complimentaryExpressShipping')} · {t('complimentaryPackaging')}
@@ -378,7 +448,7 @@ export function CheckoutPage() {
             </div>
 
             <div className="mt-8">
-              <p className="eyebrow mb-4 text-[0.58rem] text-[#806747]">
+              <p className="eyebrow mb-4 text-[0.58rem] text-[#594630]">
                 {t('orderSummaryTitle')}
               </p>
               <ul className="divide-y divide-[#E8DCC8] border-y border-[#E8DCC8]">
@@ -401,7 +471,7 @@ export function CheckoutPage() {
                         </span>
                       </p>
                       {item.customisationNote && (
-                        <p className="mt-1 text-[0.7rem] text-[#806747]" dir="ltr">
+                        <p className="mt-1 text-[0.7rem] text-[#594630]" dir="ltr">
                           {item.customisationNote}
                         </p>
                       )}
@@ -413,6 +483,16 @@ export function CheckoutPage() {
                 ))}
               </ul>
 
+              {typeof confirmedOrder.discountAmountUsd === 'number' &&
+                confirmedOrder.discountAmountUsd > 0 && (
+                  <div className="mt-4 flex items-baseline justify-between text-xs text-[#594630]">
+                    <span>Privilege Code ({confirmedOrder.discountCode})</span>
+                    <span className="tabular-nums text-[#14120F]">
+                      − {formatUSD(confirmedOrder.discountAmountUsd)} USD
+                    </span>
+                  </div>
+                )}
+
               <div className="mt-6 flex items-baseline justify-between">
                 <span className="eyebrow text-[#594630]">{t('orderTotalLabel')}</span>
                 <div className="text-end">
@@ -421,7 +501,7 @@ export function CheckoutPage() {
                   </p>
                   {confirmedOrder.currencyCode !== 'USD' && (
                     <p className="mt-0.5 tabular-nums text-xs text-[#594630]">
-                      {formatUSD(confirmedOrder.subtotalUsd)} USD Base
+                      {formatUSD(confirmedOrder.totalUsd ?? confirmedOrder.subtotalUsd)} USD Base
                     </p>
                   )}
                 </div>
@@ -429,6 +509,12 @@ export function CheckoutPage() {
             </div>
 
             <div className="mt-10 flex flex-wrap items-center justify-center gap-3 print:hidden">
+              <Link
+                to={`/track-order?ref=${encodeURIComponent(confirmedOrder.reference)}`}
+                className={luxButtonClass('outline')}
+              >
+                {t('trackOrder')}
+              </Link>
               <button
                 type="button"
                 onClick={() => window.print()}
@@ -484,7 +570,7 @@ export function CheckoutPage() {
                   <h2 className="font-display text-2xl text-[#14120F]">
                     {t('shippingDetailsLabel')}
                   </h2>
-                  <span className="eyebrow flex items-center gap-1.5 text-[0.58rem] text-[#806747]">
+                  <span className="eyebrow flex items-center gap-1.5 text-[0.58rem] text-[#594630]">
                     <Lock className="h-3 w-3" /> Encrypted Atelier Checkout
                   </span>
                 </div>
@@ -620,7 +706,9 @@ export function CheckoutPage() {
                   {t('paymentMethodLabel')}
                 </h2>
                 <div className="mt-4 space-y-3" role="radiogroup" aria-label={t('paymentMethodLabel')}>
-                  {PAYMENT_METHODS.map((pm) => {
+                  {PAYMENT_METHODS.filter(
+                    (pm) => pm.id !== COD_PAYMENT_ID || isCodEligible
+                  ).map((pm) => {
                     const selected = paymentMethod === pm.id;
                     return (
                       <label
@@ -649,6 +737,9 @@ export function CheckoutPage() {
                     );
                   })}
                 </div>
+                {!isCodEligible && (
+                  <p className="mt-3 text-xs text-[#594630]">{t('codGccNote')}</p>
+                )}
               </div>
 
               <div className="border-t border-[#E8DCC8] pt-7">
@@ -672,7 +763,7 @@ export function CheckoutPage() {
                   disabled={submitting}
                   className={luxButtonClass('dark', 'w-full py-4 text-[0.68rem]')}
                 >
-                  {submitting ? t('placingOrder') : `${t('placeDirectOrder')} · ${formatPrice(subtotalUsd)}`}
+                  {submitting ? t('placingOrder') : `${t('placeDirectOrder')} · ${formatPrice(finalTotalUsd)}`}
                 </button>
               </div>
             </form>
@@ -700,7 +791,7 @@ export function CheckoutPage() {
 
               <ul className="divide-y divide-[#E8DCC8]">
                 {checkoutLines.map((line, idx) => {
-                  const product = getProductBySlug(line.slug);
+                  const product = getProductBySlugLive(line.slug);
                   if (!product) return null;
                   const shadeName = line.colour || product.colour;
                   const shadeHex =
@@ -744,7 +835,7 @@ export function CheckoutPage() {
                           </span>
                         </p>
                         {sizeSpec && (
-                          <p className="mt-0.5 text-[0.68rem] text-[#806747]">
+                          <p className="mt-0.5 text-[0.68rem] text-[#594630]">
                             Length {sizeSpec.lengthIn} ({sizeSpec.lengthCm})
                           </p>
                         )}
@@ -752,26 +843,33 @@ export function CheckoutPage() {
                           <span>
                             {t('quantity')}: {line.qty}
                           </span>
-                          {isExpressMode && (
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setExpressQty((q) => Math.max(1, q - 1))}
-                                className="flex h-6 w-6 items-center justify-center border border-[#D4D0C8] bg-[#F8F4EC] cursor-pointer"
-                                aria-label={t('decreaseQuantity')}
-                              >
-                                -
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setExpressQty((q) => Math.min(20, q + 1))}
-                                className="flex h-6 w-6 items-center justify-center border border-[#D4D0C8] bg-[#F8F4EC] cursor-pointer"
-                                aria-label={t('increaseQuantity')}
-                              >
-                                +
-                              </button>
-                            </div>
-                          )}
+                          {isExpressMode && (() => {
+                            const maxExpressQty =
+                              typeof product.stockQty === 'number'
+                                ? Math.max(1, Math.min(20, product.stockQty))
+                                : 20;
+                            return (
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setExpressQty((q) => Math.max(1, q - 1))}
+                                  className="flex h-9 w-9 items-center justify-center border border-[#D4D0C8] bg-[#F8F4EC] hover:border-[#C2A477] cursor-pointer"
+                                  aria-label={t('decreaseQuantity')}
+                                >
+                                  -
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setExpressQty((q) => Math.min(maxExpressQty, q + 1))}
+                                  disabled={expressQty >= maxExpressQty}
+                                  className="flex h-9 w-9 items-center justify-center border border-[#D4D0C8] bg-[#F8F4EC] hover:border-[#C2A477] disabled:opacity-45 cursor-pointer"
+                                  aria-label={t('increaseQuantity')}
+                                >
+                                  +
+                                </button>
+                              </div>
+                            );
+                          })()}
                         </div>
                       </div>
                     </li>
@@ -779,7 +877,62 @@ export function CheckoutPage() {
                 })}
               </ul>
 
+              {/* Privilege / Discount Code Input */}
+              <div className="border-t border-[#E8DCC8] py-4">
+                <p className="eyebrow text-[0.58rem] text-[#594630]">Privilege Code</p>
+                {appliedDiscount ? (
+                  <div className="mt-2 flex items-center justify-between border border-[#C2A477] bg-[#F8F4EC] px-3 py-2 text-xs">
+                    <div>
+                      <span className="font-medium text-[#14120F]">{appliedDiscount.code}</span>
+                      <span className="ms-2 text-[#594630]">{appliedDiscount.title}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppliedDiscount(null);
+                        setPromoInput('');
+                        setPromoError(null);
+                      }}
+                      className="text-[0.68rem] text-[#594630] underline underline-offset-4 hover:text-[#14120F] cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-2 flex gap-2">
+                    <input
+                      type="text"
+                      value={promoInput}
+                      onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                      placeholder="Enter privilege code"
+                      className="min-w-0 flex-1 border border-[#E8DCC8] bg-white/80 px-3 py-2 text-xs uppercase tracking-wider text-[#14120F] outline-none focus:border-[#C2A477]"
+                    />
+                    <button
+                      type="button"
+                      disabled={promoChecking}
+                      onClick={() => void handleApplyPromo()}
+                      className="border border-[#14120F] bg-[#14120F] px-4 py-2 text-[0.62rem] font-medium uppercase tracking-[0.16em] text-[#F8F4EC] hover:bg-[#C2A477] hover:border-[#C2A477] hover:text-[#14120F] cursor-pointer"
+                    >
+                      {promoChecking ? '...' : 'Apply'}
+                    </button>
+                  </div>
+                )}
+                {promoError && (
+                  <p className="mt-1.5 text-[0.7rem] text-[#8A2331]">{promoError}</p>
+                )}
+              </div>
+
               <div className="space-y-3 border-t border-[#E8DCC8] pt-5 text-xs text-[#594630]">
+                <div className="flex justify-between">
+                  <span>{t('subtotal')}</span>
+                  <span className="tabular-nums text-[#14120F]">{formatPrice(subtotalUsd)}</span>
+                </div>
+                {discountUsd > 0 && (
+                  <div className="flex justify-between text-[#14120F]">
+                    <span>Privilege Discount ({appliedDiscount?.code})</span>
+                    <span className="tabular-nums">− {formatPrice(discountUsd)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span>{t('complimentaryExpressShipping')}</span>
                   <span className="font-medium text-[#14120F]">Complimentary</span>
@@ -798,11 +951,11 @@ export function CheckoutPage() {
                 <span className="eyebrow text-[#14120F]">{t('orderTotalLabel')}</span>
                 <div className="text-end">
                   <p className="tabular-nums font-display text-3xl text-[#14120F]">
-                    {formatPrice(subtotalUsd)}
+                    {formatPrice(finalTotalUsd)}
                   </p>
                   {currencyCode !== 'USD' && (
                     <p className="mt-0.5 tabular-nums text-[0.7rem] text-[#594630]">
-                      {formatUSD(subtotalUsd)} USD base · {currencyCode}
+                      {formatUSD(finalTotalUsd)} USD base · {currencyCode}
                     </p>
                   )}
                 </div>
@@ -810,15 +963,15 @@ export function CheckoutPage() {
 
               <ul className="mt-6 space-y-2.5 border-t border-[#E8DCC8] pt-5 text-[0.72rem] text-[#594630]">
                 <li className="flex items-center gap-2.5">
-                  <Truck className="h-3.5 w-3.5 shrink-0 text-[#806747]" />
+                  <Truck className="h-3.5 w-3.5 shrink-0 text-[#594630]" />
                   <span>{pick(activeRegion.dispatchNote)}</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#806747]" />
+                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#594630]" />
                   <span>Every shade matched from the unified 32-colour atelier textile palette.</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#806747]" />
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#594630]" />
                   <span>Authenticity guaranteed with dedicated private client concierge support.</span>
                 </li>
               </ul>

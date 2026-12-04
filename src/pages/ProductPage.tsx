@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  AlertCircle,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -9,9 +8,9 @@ import {
   Expand,
   Heart,
   Layers,
-  Loader2,
   Maximize2,
   Minus,
+  Palette,
   Pause,
   Play,
   Plus,
@@ -22,7 +21,6 @@ import {
   Truck,
   Volume2,
   VolumeX,
-  Wand2,
   X,
   ZoomIn,
   ZoomOut,
@@ -34,17 +32,10 @@ import {
   COLOUR_FAMILIES,
   formatUSD,
   getCollectionBySlug,
-  getProductBySlug,
   INTERNATIONAL_REGIONS,
-  PRODUCTS,
   type ColourFamily,
   type FabricSwatchOption,
 } from '../data/catalog';
-import {
-  GARMENT_RECOLOUR_REGIONS,
-  type GarmentRegionId,
-  type GeneratedPreviewRecord,
-} from '../data/recolourLibrary';
 import { useLang } from '../context/LanguageContext';
 import { useStore } from '../context/StoreContext';
 import { BrandWordmark, LuxuryImage } from '../components/BrandWordmark';
@@ -80,12 +71,11 @@ export function ProductPage() {
     addEnquiry,
     showToast,
     recolourConfig,
-    refreshRecolourConfig,
-    previewMemoryCache,
-    cachePreviewRecord,
+    catalogProducts,
+    getProductBySlugLive,
   } = useStore();
 
-  const product = slug ? getProductBySlug(slug) : undefined;
+  const product = slug ? getProductBySlugLive(slug) : undefined;
   const currentRegion =
     INTERNATIONAL_REGIONS.find((r) => r.code === regionCode) ?? INTERNATIONAL_REGIONS[0];
 
@@ -96,15 +86,12 @@ export function ProductPage() {
   const [sizeError, setSizeError] = useState(false);
   const [qty, setQty] = useState(1);
   const [activeShadeFamily, setActiveShadeFamily] = useState<'ALL' | ColourFamily>('ALL');
+  const [showAllShades, setShowAllShades] = useState(false);
   const [showCustomisationPanel, setShowCustomisationPanel] = useState(false);
   const sizeSectionRef = useRef<HTMLDivElement>(null);
+  const modalPreviousFocusRef = useRef<HTMLElement | null>(null);
 
-  // AI Garment Recolouring States
-  const [garmentRegion, setGarmentRegion] = useState<GarmentRegionId>('entire-silhouette');
-  const [viewMode, setViewMode] = useState<'original' | 'ai-preview'>('original');
-  const [isRecolouring, setIsRecolouring] = useState(false);
-  const [recolourError, setRecolourError] = useState<string | null>(null);
-  const [aiPreviewUnavailableNote, setAiPreviewUnavailableNote] = useState(false);
+  // Bespoke Shade Request States (honest atelier dye options without simulated image filters)
   const [showCustomColourBox, setShowCustomColourBox] = useState(false);
   const [customColourName, setCustomColourName] = useState('');
   const [customColourHex, setCustomColourHex] = useState('#184A38');
@@ -188,11 +175,6 @@ export function ProductPage() {
     setQty(1);
     setActiveShadeFamily('ALL');
     setShowCustomisationPanel(false);
-    setGarmentRegion('entire-silhouette');
-    setViewMode('original');
-    setIsRecolouring(false);
-    setRecolourError(null);
-    setAiPreviewUnavailableNote(false);
     setShowCustomColourBox(false);
     setCustomColourName('');
     setIsCustomColourActive(false);
@@ -239,20 +221,11 @@ export function ProductPage() {
     '#E8DCC8'
   ).toUpperCase();
 
-  const currentSourceUrl = product?.images[activeImage] ?? product?.images[0] ?? '';
-  const currentCacheKey = product
-    ? `${product.slug}::${currentSourceUrl}::${activeHex.toLowerCase()}::${garmentRegion}`
-    : '';
-  const activeAiPreview: GeneratedPreviewRecord | undefined = currentCacheKey
-    ? previewMemoryCache[currentCacheKey]
-    : undefined;
-
   useEffect(() => {
     if (!product) {
       setActiveProductContext(null);
       return;
     }
-    const activeRegionSpec = GARMENT_RECOLOUR_REGIONS.find((r) => r.id === garmentRegion);
     setActiveProductContext({
       slug: product.slug,
       name: product.name,
@@ -261,9 +234,6 @@ export function ProductPage() {
       size: selectedSize,
       isCustomColourRequest:
         isCustomColourActive || activeSwatch?.availability === 'made-to-order',
-      previewReference: activeAiPreview?.reference,
-      garmentRegion:
-        garmentRegion !== 'entire-silhouette' ? activeRegionSpec?.label.en : undefined,
     });
     return () => setActiveProductContext(null);
   }, [
@@ -273,8 +243,6 @@ export function ProductPage() {
     selectedSize,
     isCustomColourActive,
     activeSwatch?.availability,
-    activeAiPreview?.reference,
-    garmentRegion,
     setActiveProductContext,
   ]);
 
@@ -291,6 +259,28 @@ export function ProductPage() {
     return () => observer.disconnect();
   }, [product?.slug]);
 
+  useEffect(() => {
+    setShowAllShades(false);
+  }, [product?.slug, activeShadeFamily]);
+
+  useEffect(() => {
+    if (!showBespokeModal && !lightboxOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (lightboxOpen) {
+          setLightboxOpen(false);
+          setZoomed(false);
+        }
+        if (showBespokeModal) {
+          setShowBespokeModal(false);
+        }
+        modalPreviousFocusRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showBespokeModal, lightboxOpen]);
+
   if (!product) {
     return (
       <section className="mx-auto max-w-2xl px-6 py-28 text-center">
@@ -306,14 +296,22 @@ export function ProductPage() {
   }
 
   const collection = getCollectionBySlug(product.category);
-  const related = PRODUCTS.filter(
-    (p) => p.category === product.category && p.slug !== product.slug
-  ).slice(0, 4);
+  const related = catalogProducts
+    .filter((p) => p.category === product.category && p.slug !== product.slug)
+    .slice(0, 4);
   const recentProducts = recentlyViewed
     .filter((s) => s !== product.slug)
-    .map((s) => getProductBySlug(s))
+    .map((s) => getProductBySlugLive(s))
     .filter((p): p is NonNullable<typeof p> => Boolean(p))
     .slice(0, 4);
+  const isOutOfStock =
+    product.status === 'out_of_stock' ||
+    (typeof product.stockQty === 'number' && product.stockQty <= 0);
+  const regularUsd = product.regularPrice ?? product.price;
+  const hasSale =
+    typeof product.salePrice === 'number' &&
+    product.salePrice > 0 &&
+    product.salePrice < regularUsd;
 
   const saved = isWishlisted(product.slug);
   const compared = isCompared(product.slug);
@@ -321,20 +319,24 @@ export function ProductPage() {
     activeShadeFamily === 'ALL'
       ? swatches
       : swatches.filter((s) => s.family === activeShadeFamily);
-  const selectedSizeSpec = ABAYA_SIZES.find((s) => s.code === selectedSize);
+  const displayedChartSwatches =
+    activeShadeFamily === 'ALL' && !showAllShades && visibleChartSwatches.length > 9
+      ? visibleChartSwatches.slice(0, 9)
+      : visibleChartSwatches;
+  const availableSizes = (() => {
+    const sizeList = product.sizes;
+    if (!sizeList?.length) return ABAYA_SIZES;
+    const matched = ABAYA_SIZES.filter((s) => sizeList.includes(s.code));
+    return matched.length > 0 ? matched : ABAYA_SIZES;
+  })();
+  const selectedSizeSpec = availableSizes.find((s) => s.code === selectedSize);
 
   const productPageUrl =
     typeof window !== 'undefined' ? window.location.href : '';
 
-  const activeRegionMeta = GARMENT_RECOLOUR_REGIONS.find((r) => r.id === garmentRegion);
-
   const customSummaryParts = [
     activeColour ? `Shade: ${activeColour} (${activeHex})` : '',
-    garmentRegion !== 'entire-silhouette' && activeRegionMeta
-      ? `Fabric Layer: ${activeRegionMeta.label.en}`
-      : '',
     selectedSize ? `Size: ${selectedSize}` : '',
-    activeAiPreview ? `AI Preview Ref: ${activeAiPreview.reference}` : '',
     isCustomColourActive
       ? 'Custom Colour Request (Requires Atelier Confirmation)'
       : activeSwatch?.availability === 'made-to-order'
@@ -387,208 +389,30 @@ export function ProductPage() {
     },
   };
 
-  const fetchJsonWithRetry = async <T,>(
-    url: string,
-    init?: RequestInit,
-    retriesLeft = 1
-  ): Promise<{ ok: boolean; status: number; data: T | null; nonJson: boolean }> => {
-    try {
-      const res = await fetch(url, init);
-      const contentType = (res.headers.get('content-type') || '').toLowerCase();
-      if (!contentType.includes('application/json')) {
-        if ((res.status === 502 || res.status === 503 || res.status === 504) && retriesLeft > 0) {
-          await new Promise((r) => setTimeout(r, 750));
-          return fetchJsonWithRetry<T>(url, init, retriesLeft - 1);
-        }
-        return { ok: false, status: res.status, data: null, nonJson: true };
-      }
-      const parsed = (await res.json()) as T;
-      return { ok: res.ok, status: res.status, data: parsed, nonJson: false };
-    } catch {
-      if (retriesLeft > 0) {
-        await new Promise((r) => setTimeout(r, 750));
-        return fetchJsonWithRetry<T>(url, init, retriesLeft - 1);
-      }
-      return { ok: false, status: 0, data: null, nonJson: false };
-    }
-  };
-
-  const triggerAiRecolour = async (opts: {
-    colourName: string;
-    colourCode: string;
-    region: GarmentRegionId;
-    isCustom: boolean;
-    sourceImageIdx: number;
-  }) => {
-    const srcUrl = product.images[opts.sourceImageIdx] ?? product.images[0];
-    const cacheKey = `${product.slug}::${srcUrl}::${opts.colourCode.toLowerCase()}::${opts.region}`;
-
-    setRecolourError(null);
-
-    if (previewMemoryCache[cacheKey]) {
-      setAiPreviewUnavailableNote(false);
-      setViewMode('ai-preview');
-      return;
-    }
-
-    if (!recolourConfig.enabled) {
-      setViewMode('original');
-      return;
-    }
-
-    setIsRecolouring(true);
-    try {
-      // 1. Check server persistent cache first without triggering billing
-      const cacheQuery = new URLSearchParams({
-        productSlug: product.slug,
-        imageUrl: srcUrl,
-        colourCode: opts.colourCode,
-        garmentRegion: opts.region,
-      });
-      const cacheRes = await fetchJsonWithRetry<{
-        ok?: boolean;
-        hit?: boolean;
-        preview?: GeneratedPreviewRecord;
-      }>(`/api/recolour/cached?${cacheQuery.toString()}`);
-
-      if (cacheRes.ok && cacheRes.data?.ok && cacheRes.data.hit && cacheRes.data.preview) {
-        cachePreviewRecord(cacheKey, cacheRes.data.preview);
-        setAiPreviewUnavailableNote(false);
-        setViewMode('ai-preview');
-        return;
-      }
-
-      // If config already knows live AI billing is unconfigured, fall back cleanly to original photo
-      if (!recolourConfig.aiConfigured || cacheRes.nonJson) {
-        setViewMode('original');
-        setAiPreviewUnavailableNote(true);
-        return;
-      }
-
-      // 2. Request live server-side Gemini image edit
-      const genRes = await fetchJsonWithRetry<{
-        ok?: boolean;
-        error?: string;
-        code?: string;
-        aiConfigured?: boolean;
-        preview?: GeneratedPreviewRecord;
-      }>('/api/recolour/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          productSlug: product.slug,
-          productName: product.name,
-          imageUrl: srcUrl,
-          colourName: opts.colourName,
-          colourCode: opts.colourCode,
-          garmentRegion: opts.region,
-          isCustomColour: opts.isCustom,
-        }),
-      });
-
-      if (genRes.ok && genRes.data?.ok && genRes.data.preview) {
-        cachePreviewRecord(cacheKey, genRes.data.preview);
-        setAiPreviewUnavailableNote(false);
-        setViewMode('ai-preview');
-        showToast(
-          `${opts.colourName} AI preview ready`,
-          `Ref: ${genRes.data.preview.reference} · Toggle Original / Preview above image`
-        );
-        return;
-      }
-
-      setViewMode('original');
-
-      if (
-        genRes.data?.code === 'AI_BILLING_REQUIRED' ||
-        genRes.data?.code === 'AI_SERVICE_UNCONFIGURED' ||
-        genRes.data?.aiConfigured === false ||
-        genRes.nonJson
-      ) {
-        void refreshRecolourConfig();
-        setAiPreviewUnavailableNote(true);
-        setRecolourError(null);
-        return;
-      }
-
-      if (genRes.data?.error) {
-        setRecolourError(genRes.data.error);
-        return;
-      }
-
-      setRecolourError(
-        'Live AI preview is temporarily busy. Verified original photograph preserved.'
-      );
-    } finally {
-      setIsRecolouring(false);
-    }
-  };
-
   const handleSelectSwatch = (swatch: FabricSwatchOption) => {
     setIsCustomColourActive(false);
     setSelectedColour(swatch.name);
     setSelectedColourCode(swatch.hex);
-
     if (swatch.matchingImageIndexes.length > 0) {
       setActiveImage(swatch.matchingImageIndexes[0]);
-      setViewMode('original');
-      setRecolourError(null);
-      return;
-    }
-
-    if (recolourConfig.enabled) {
-      void triggerAiRecolour({
-        colourName: swatch.name,
-        colourCode: swatch.hex,
-        region: garmentRegion,
-        isCustom: false,
-        sourceImageIdx: activeImage,
-      });
-    } else {
-      setViewMode('original');
     }
   };
 
-  const handleRequestCustomPreview = (e: React.FormEvent) => {
+  const handleRequestCustomShade = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanedName = customColourName.trim() || `Custom Shade (${customColourHex.toUpperCase()})`;
+    const cleanedName =
+      customColourName.trim() || `Custom Shade (${customColourHex.toUpperCase()})`;
     const cleanedHex = customColourHex.toUpperCase();
     setIsCustomColourActive(true);
     setSelectedColour(cleanedName);
     setSelectedColourCode(cleanedHex);
-
-    if (recolourConfig.enabled) {
-      void triggerAiRecolour({
-        colourName: cleanedName,
-        colourCode: cleanedHex,
-        region: garmentRegion,
-        isCustom: true,
-        sourceImageIdx: activeImage,
-      });
-    }
-  };
-
-  const handleRegionChange = (nextRegion: GarmentRegionId) => {
-    setGarmentRegion(nextRegion);
-    if (
-      recolourConfig.enabled &&
-      (isCustomColourActive || activeSwatch?.availability === 'made-to-order')
-    ) {
-      void triggerAiRecolour({
-        colourName: activeColour,
-        colourCode: activeHex,
-        region: nextRegion,
-        isCustom: isCustomColourActive,
-        sourceImageIdx: activeImage,
-      });
-    }
+    setShowCustomColourBox(false);
+    showToast('Bespoke shade selected', `${cleanedName} (${cleanedHex}) will be confirmed by our atelier.`);
   };
 
   const buildSelectedLine = () => {
     const requiresConfirmation = Boolean(
-      isCustomColourActive ||
-        activeAiPreview ||
-        activeSwatch?.availability === 'made-to-order'
+      isCustomColourActive || activeSwatch?.availability === 'made-to-order'
     );
     return {
       slug: product.slug,
@@ -603,17 +427,17 @@ export function ProductPage() {
         sleeve: sleevePref || undefined,
         length: lengthPref || undefined,
         notes: customNotes.trim() || undefined,
-        garmentRegion:
-          garmentRegion !== 'entire-silhouette' ? garmentRegion : undefined,
-        isAiPreview: Boolean(activeAiPreview),
         isCustomColourRequest: isCustomColourActive || undefined,
-        previewReference: activeAiPreview?.reference,
         requiresConfirmation,
       },
     };
   };
 
   const handleAdd = () => {
+    if (isOutOfStock) {
+      showToast('Currently Out of Stock', product.name);
+      return;
+    }
     if (!selectedSize) {
       setSizeError(true);
       showToast(t('selectSize'));
@@ -621,15 +445,19 @@ export function ProductPage() {
       return;
     }
     setSizeError(false);
-    addToBag(buildSelectedLine());
-    showToast(
-      t('added'),
-      `${product.name} · ${activeColour} (${activeHex}) · ${selectedSize}`
-    );
+    const outcome = addToBag(buildSelectedLine());
+    if (outcome === 'blocked') return;
+    if (outcome === 'added') {
+      showToast(t('added'), `${product.name} · ${activeColour} · ${selectedSize}`);
+    }
     openBag();
   };
 
   const handleBuyNow = () => {
+    if (isOutOfStock) {
+      showToast('Currently Out of Stock', product.name);
+      return;
+    }
     if (!selectedSize) {
       setSizeError(true);
       showToast(t('selectSize'));
@@ -677,11 +505,12 @@ export function ProductPage() {
   };
 
   const handleOpenBespokeModal = () => {
+    modalPreviousFocusRef.current = document.activeElement as HTMLElement | null;
     setBespokeRef(null);
     setBespokeMessage(
       `Requesting bespoke tailoring for ${product.name} in ${activeColour} (${activeHex})${
         selectedSize ? ` · Size ${selectedSize}` : ''
-      }${activeAiPreview ? ` · AI Preview Ref ${activeAiPreview.reference}` : ''}. Embellishment: ${
+      }. Embellishment: ${
         embellishmentPref || 'Atelier default'
       }. Sleeve: ${sleevePref || 'Atelier default'}. Length: ${
         lengthPref || 'Standard Atelier Length'
@@ -706,7 +535,6 @@ export function ProductPage() {
       phone: bespokePhone.trim() || 'Not provided',
       garment: product.name,
       preferredShade: `${activeColour} (${activeHex})`,
-      previewReference: activeAiPreview?.reference || 'Original photograph',
       preferredSize: selectedSize || 'Custom / Bespoke',
       embellishment: embellishmentPref || 'Original',
       sleeve: sleevePref || 'Original',
@@ -718,25 +546,21 @@ export function ProductPage() {
   };
 
   const prevImage = () => {
-    setViewMode('original');
     setActiveImage((i) => (i - 1 + product.images.length) % product.images.length);
   };
   const nextImage = () => {
-    setViewMode('original');
     setActiveImage((i) => (i + 1) % product.images.length);
   };
 
-  const showingAiImage =
-    viewMode === 'ai-preview' && Boolean(activeAiPreview?.previewDataUrl);
-  const displayedMainUrl = showingAiImage
-    ? activeAiPreview!.previewDataUrl
-    : product.images[activeImage];
+  const displayedMainUrl = product.images[activeImage];
 
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(productSchema) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(productSchema).replace(/</g, '\\u003c'),
+        }}
       />
 
       {/* Breadcrumb */}
@@ -769,20 +593,17 @@ export function ProductPage() {
 
       {/* Main PDP Split Layout */}
       <section className="mx-auto grid max-w-7xl items-start gap-12 px-6 py-10 md:px-8 lg:grid-cols-12 lg:py-16">
-        {/* Left: Sticky Editorial Gallery + Original/AI Preview Switch */}
+        {/* Left: Sticky Editorial Gallery */}
         <div className="flex flex-col-reverse gap-4 md:flex-row lg:sticky lg:top-24 lg:col-span-7">
           <div className="flex gap-3 overflow-x-auto md:w-20 md:flex-col md:overflow-visible">
             {product.images.map((img, idx) => (
               <button
                 key={img}
                 type="button"
-                onClick={() => {
-                  setActiveImage(idx);
-                  setViewMode('original');
-                }}
+                onClick={() => setActiveImage(idx)}
                 aria-label={`${t('viewImage')} ${idx + 1}`}
                 className={`relative w-16 shrink-0 overflow-hidden border transition-all duration-300 md:w-full cursor-pointer ${
-                  idx === activeImage && !showingAiImage
+                  idx === activeImage
                     ? 'border-[#C2A477] opacity-100 ring-1 ring-[#C2A477]/60'
                     : 'border-transparent opacity-60 hover:opacity-100'
                 }`}
@@ -794,51 +615,21 @@ export function ProductPage() {
                 />
               </button>
             ))}
-
-            {activeAiPreview && (
-              <button
-                type="button"
-                onClick={() => setViewMode('ai-preview')}
-                aria-label={`${t('aiPreviewLabel')}: ${activeColour}`}
-                className={`relative w-16 shrink-0 overflow-hidden border transition-all duration-300 md:w-full cursor-pointer ${
-                  showingAiImage
-                    ? 'border-[#C2A477] opacity-100 ring-1 ring-[#C2A477]/60'
-                    : 'border-[#E8DCC8] opacity-80 hover:opacity-100'
-                }`}
-              >
-                <img
-                  src={activeAiPreview.previewDataUrl}
-                  alt={`${product.name} ${activeColour} AI preview thumbnail`}
-                  className="aspect-[3/4] w-full object-cover"
-                />
-                <span className="absolute inset-x-0 bottom-0 bg-[#14120F]/85 py-0.5 text-center text-[0.48rem] uppercase tracking-wider text-[#C2A477]">
-                  AI
-                </span>
-              </button>
-            )}
           </div>
 
           <div className="flex-1 space-y-4">
             <div className="relative aspect-[3/4] w-full overflow-hidden border border-[#D4D0C8]/75 bg-[#E8DCC8]/35">
-              {showingAiImage ? (
-                <img
-                  src={activeAiPreview!.previewDataUrl}
-                  alt={`${product.name} — ${activeColour} AI fabric preview`}
-                  className="h-full w-full object-cover"
+              {product.images.map((img, idx) => (
+                <LuxuryImage
+                  key={img}
+                  src={img}
+                  alt={`${product.name} — view ${idx + 1}`}
+                  loading={idx === 0 ? 'eager' : 'lazy'}
+                  className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ${
+                    idx === activeImage ? 'opacity-100' : 'pointer-events-none opacity-0'
+                  }`}
                 />
-              ) : (
-                product.images.map((img, idx) => (
-                  <LuxuryImage
-                    key={img}
-                    src={img}
-                    alt={`${product.name} — view ${idx + 1}`}
-                    loading={idx === 0 ? 'eager' : 'lazy'}
-                    className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ${
-                      idx === activeImage ? 'opacity-100' : 'pointer-events-none opacity-0'
-                    }`}
-                  />
-                ))
-              )}
+              ))}
 
               {/* Active Shade Tag Overlay */}
               <div className="pointer-events-none absolute start-4 top-4 flex flex-wrap items-center gap-2 border border-[#E8DCC8]/80 bg-[#F8F4EC]/95 px-3 py-1.5">
@@ -851,57 +642,14 @@ export function ProductPage() {
                 <span className="eyebrow text-[0.58rem] text-[#14120F]">
                   {activeColour} · {activeHex}
                 </span>
-                {showingAiImage && (
-                  <span className="bg-[#14120F] px-1.5 py-0.5 text-[0.52rem] uppercase tracking-wider text-[#C2A477]">
-                    {t('aiRecolourBadge')} · {activeAiPreview!.reference}
-                  </span>
-                )}
               </div>
-
-              {/* Original vs. AI Preview Toggle */}
-              {activeAiPreview && (
-                <div className="absolute bottom-4 start-4 z-10 flex border border-[#C2A477]/65 bg-[#F8F4EC]/95 shadow-md">
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('ai-preview')}
-                    className={`px-3 py-1.5 text-[0.58rem] uppercase tracking-[0.14em] transition-colors cursor-pointer ${
-                      showingAiImage
-                        ? 'bg-[#14120F] text-[#F8F4EC]'
-                        : 'text-[#14120F] hover:bg-[#E8DCC8]/50'
-                    }`}
-                  >
-                    {t('aiPreviewLabel')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('original')}
-                    className={`px-3 py-1.5 text-[0.58rem] uppercase tracking-[0.14em] transition-colors cursor-pointer ${
-                      !showingAiImage
-                        ? 'bg-[#14120F] text-[#F8F4EC]'
-                        : 'text-[#14120F] hover:bg-[#E8DCC8]/50'
-                    }`}
-                  >
-                    {t('originalPhotoLabel')}
-                  </button>
-                </div>
-              )}
-
-              {/* Non-blocking Atelier AI Processing Overlay */}
-              {isRecolouring && (
-                <div
-                  role="status"
-                  className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#14120F]/55 px-6 text-center text-[#F8F4EC] backdrop-blur-[2px]"
-                >
-                  <Loader2 className="h-7 w-7 animate-spin text-[#C2A477]" />
-                  <p className="mt-3 max-w-xs text-xs leading-relaxed tracking-wide">
-                    {t('recolourLoading')}
-                  </p>
-                </div>
-              )}
 
               <button
                 type="button"
-                onClick={() => setLightboxOpen(true)}
+                onClick={() => {
+                  modalPreviousFocusRef.current = document.activeElement as HTMLElement | null;
+                  setLightboxOpen(true);
+                }}
                 aria-label={t('zoomImage')}
                 className="absolute bottom-4 end-4 z-10 flex h-10 w-10 items-center justify-center bg-[#F8F4EC]/95 text-[#14120F] transition-colors hover:bg-[#C2A477] hover:text-[#14120F] cursor-pointer"
               >
@@ -991,7 +739,7 @@ export function ProductPage() {
                         }
                       }}
                       aria-label={reelPlaying ? t('pauseVideo') : t('playVideo')}
-                      className="flex h-8 w-8 items-center justify-center border border-[#C2A477]/55 bg-[#14120F]/75 text-[#F8F4EC] backdrop-blur-xs hover:bg-[#C2A477] hover:text-[#14120F] cursor-pointer"
+                      className="flex h-10 w-10 items-center justify-center border border-[#C2A477]/55 bg-[#14120F]/75 text-[#F8F4EC] backdrop-blur-xs hover:bg-[#C2A477] hover:text-[#14120F] cursor-pointer"
                     >
                       {reelPlaying ? (
                         <Pause className="h-3.5 w-3.5" />
@@ -1015,7 +763,7 @@ export function ProductPage() {
                         }
                       }}
                       aria-label={reelMuted ? t('unmuteAudio') : t('muteAudio')}
-                      className="flex h-8 w-8 items-center justify-center border border-[#C2A477]/55 bg-[#14120F]/75 text-[#F8F4EC] backdrop-blur-xs hover:bg-[#C2A477] hover:text-[#14120F] cursor-pointer"
+                      className="flex h-10 w-10 items-center justify-center border border-[#C2A477]/55 bg-[#14120F]/75 text-[#F8F4EC] backdrop-blur-xs hover:bg-[#C2A477] hover:text-[#14120F] cursor-pointer"
                     >
                       {reelMuted ? (
                         <VolumeX className="h-3.5 w-3.5" />
@@ -1051,7 +799,7 @@ export function ProductPage() {
                         });
                       }}
                       aria-label={t('fullscreenFilm')}
-                      className="flex h-8 w-8 items-center justify-center border border-[#C2A477]/55 bg-[#14120F]/75 text-[#F8F4EC] backdrop-blur-xs hover:bg-[#C2A477] hover:text-[#14120F] cursor-pointer"
+                      className="flex h-10 w-10 items-center justify-center border border-[#C2A477]/55 bg-[#14120F]/75 text-[#F8F4EC] backdrop-blur-xs hover:bg-[#C2A477] hover:text-[#14120F] cursor-pointer"
                     >
                       <Maximize2 className="h-3.5 w-3.5" />
                     </button>
@@ -1070,7 +818,7 @@ export function ProductPage() {
               <p className="eyebrow text-[#594630]">{pick(collection.name)}</p>
             )}
             <span className="eyebrow border border-[#C2A477]/55 bg-[#E8DCC8]/40 px-2.5 py-1 text-[0.56rem] text-[#14120F]">
-              {product.availability}
+              {isOutOfStock ? 'Out of Stock' : product.availability}
             </span>
           </div>
 
@@ -1084,7 +832,12 @@ export function ProductPage() {
           {/* 2. Price & Selected Region Note */}
           <div className="mt-4 flex flex-wrap items-baseline justify-between gap-3">
             <p className="tabular-nums text-xl tracking-[0.12em] text-[#14120F]">
-              {formatPrice(product.price)}
+              <span>{formatPrice(product.price)}</span>
+              {hasSale && (
+                <span className="ms-3 text-sm text-[#594630] line-through">
+                  {formatPrice(regularUsd)}
+                </span>
+              )}
             </p>
             <p className="text-xs text-[#594630]">
               {currencyCode} · {pick(currentRegion.name)}
@@ -1099,6 +852,15 @@ export function ProductPage() {
           <p className="mt-2 text-xs text-[#594630]">
             {product.leadTimeNote} · {pick(currentRegion.dispatchNote)}
           </p>
+
+          {!isOutOfStock &&
+            typeof product.stockQty === 'number' &&
+            product.stockQty > 0 &&
+            product.stockQty <= (product.lowStockThreshold ?? 3) && (
+              <p className="mt-2 text-xs font-medium text-[#8A2331]">
+                {t('lowStockNotice')} · Only {product.stockQty} left in atelier stock
+              </p>
+            )}
 
           {/* 3. Short Editorial Description */}
           <p className="mt-5 text-sm leading-relaxed text-[#29211C]" dir="ltr">
@@ -1128,9 +890,7 @@ export function ProductPage() {
                   ·{' '}
                   {activeSwatch?.availability === 'photographed' && !isCustomColourActive
                     ? t('photographedStatus')
-                    : activeAiPreview
-                      ? t('aiPreviewLabel')
-                      : t('madeToOrderStatus')}
+                    : t('madeToOrderStatus')}
                 </span>
               </div>
             </div>
@@ -1169,9 +929,9 @@ export function ProductPage() {
               })}
             </div>
 
-            {/* Unified Swatch Chart Grid */}
-            <div className="mt-2.5 grid max-h-[248px] grid-cols-2 gap-1.5 overflow-y-auto border border-[#E8DCC8] bg-white/55 p-2.5 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
-              {visibleChartSwatches.map((swatch) => {
+            {/* Unified Swatch Chart Grid (non-scrolling page flow) */}
+            <div className="mt-2.5 grid grid-cols-2 gap-1.5 border border-[#E8DCC8] bg-white/55 p-2.5 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
+              {displayedChartSwatches.map((swatch) => {
                 const isSelected = !isCustomColourActive && activeColour === swatch.name;
                 return (
                   <button
@@ -1195,7 +955,7 @@ export function ProductPage() {
                       <span className="block truncate text-[0.7rem] font-medium leading-tight">
                         {swatch.name}
                       </span>
-                      <span className="block truncate text-[0.55rem] uppercase tracking-wider text-[#806747]">
+                      <span className="block truncate text-[10px] uppercase tracking-wider text-[#594630]">
                         {swatch.availability === 'photographed' ? 'Photographed' : 'Made to Order'}
                       </span>
                     </span>
@@ -1203,6 +963,19 @@ export function ProductPage() {
                 );
               })}
             </div>
+            {activeShadeFamily === 'ALL' && visibleChartSwatches.length > 9 && (
+              <div className="mt-2 flex justify-start">
+                <button
+                  type="button"
+                  onClick={() => setShowAllShades((v) => !v)}
+                  className="text-xs text-[#594630] underline underline-offset-4 hover:text-[#14120F] cursor-pointer"
+                >
+                  {showAllShades
+                    ? 'Show curated selection'
+                    : `Show all ${visibleChartSwatches.length} atelier shades`}
+                </button>
+              </div>
+            )}
 
             {product.customisation.supportsCustomColour &&
               recolourConfig.allowCustomColours && (
@@ -1217,51 +990,23 @@ export function ProductPage() {
                         : 'border-[#D4D0C8] bg-[#F8F4EC] text-[#14120F] hover:border-[#C2A477]'
                     }`}
                   >
-                    <Wand2 className="h-3.5 w-3.5" strokeWidth={1.4} />
+                    <Palette className="h-3.5 w-3.5" strokeWidth={1.4} />
                     <span>{t('customShadeRequest')}</span>
                   </button>
                 </div>
               )}
 
-            {/* Multicolour / Multi-Piece Garment Layer Targeting */}
-            {recolourConfig.enabled && product.customisation.supportsCustomColour && (
-              <div className="mt-4">
-                <p className="eyebrow mb-2 text-[0.56rem] text-[#594630]">
-                  {t('garmentRegionLabel')}
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {GARMENT_RECOLOUR_REGIONS.map((region) => {
-                    const active = garmentRegion === region.id;
-                    return (
-                      <button
-                        key={region.id}
-                        type="button"
-                        onClick={() => handleRegionChange(region.id)}
-                        className={`border px-2.5 py-1 text-[0.6rem] tracking-wide transition-colors cursor-pointer ${
-                          active
-                            ? 'border-[#14120F] bg-[#14120F] text-[#F8F4EC]'
-                            : 'border-[#E8DCC8] bg-[#F8F4EC] text-[#594630] hover:border-[#C2A477] hover:text-[#14120F]'
-                        }`}
-                      >
-                        {pick(region.label)}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
             {/* Custom Shade Picker Form */}
             {showCustomColourBox && (
               <form
-                onSubmit={handleRequestCustomPreview}
+                onSubmit={handleRequestCustomShade}
                 className="mt-4 border border-[#C2A477]/60 bg-[#E8DCC8]/25 p-4"
               >
                 <p className="eyebrow text-[0.58rem] text-[#14120F]">
                   {t('customShadeRequest')}
                 </p>
                 <p className="mt-1 text-[0.7rem] leading-relaxed text-[#594630]">
-                  Choose a bespoke dye colour below. Custom colours require Atelier dye confirmation prior to production.
+                  Choose a bespoke dye colour below. Custom dye selections are confirmed by our Atelier prior to production.
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-3">
                   <input
@@ -1281,68 +1026,22 @@ export function ProductPage() {
                   />
                   <button
                     type="submit"
-                    disabled={isRecolouring}
                     className={luxButtonClass('dark', 'px-4 py-2 text-[0.58rem]')}
                   >
-                    Preview Shade
+                    Apply Shade
                   </button>
                 </div>
               </form>
             )}
 
-            {/* Clear AI Processing Error / Unconfigured Notice (Fallback preserves Original Image cleanly) */}
-            {recolourError && (
-              <div
-                role="alert"
-                className="mt-3 flex items-start gap-2.5 border border-[#806747]/45 bg-[#E8DCC8]/45 px-3.5 py-2.5 text-xs text-[#14120F]"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#594630]" />
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <p className="leading-relaxed">{recolourError}</p>
-                  <a
-                    href={whatsAppHref}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-block text-[0.68rem] font-medium uppercase tracking-wider text-[#594630] underline underline-offset-4 hover:text-[#14120F]"
-                  >
-                    {t('whatsappEnquire')} ({activeColour} · {activeHex})
-                  </a>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setRecolourError(null)}
-                  aria-label={t('close')}
-                  className="text-[#594630] hover:text-[#14120F] cursor-pointer"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
-
-            {/* Honest fabric / photography / confirmation label */}
+            {/* Honest fabric / photography confirmation note */}
             <div className="mt-3 space-y-1.5 text-xs leading-relaxed text-[#594630]">
               <p>
-                {activeAiPreview
-                  ? `${t('colourConfirmationRequired')} Ref: ${activeAiPreview.reference}.`
-                  : activeSwatch?.availability === 'made-to-order' || isCustomColourActive
-                    ? t('madeToOrderNote')
-                    : `${t('photographedEdition')} — ${activeColour}.`}
+                {activeSwatch?.availability === 'made-to-order' || isCustomColourActive
+                  ? `${t('madeToOrderNote')} Selected: ${activeColour} (${activeHex}).`
+                  : `${t('photographedEdition')} — ${activeColour}.`}
               </p>
-              {aiPreviewUnavailableNote && !activeAiPreview && (
-                <p className="text-[0.72rem] text-[#594630]">
-                  Selected shade <span className="font-medium text-[#14120F]">{activeColour} ({activeHex})</span> is saved for your bag &amp; bespoke order while the verified original photograph is shown.{' '}
-                  <a
-                    href={whatsAppHref}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline underline-offset-4 text-[#14120F] hover:text-[#806747]"
-                  >
-                    {t('whatsappEnquire')}
-                  </a>
-                </p>
-              )}
             </div>
-
           </div>
 
           {/* 5. Paired Abaya Size + Number Selection + 6. Size Guide */}
@@ -1354,21 +1053,21 @@ export function ProductPage() {
               <button
                 type="button"
                 onClick={() => setShowSizeGuide(true)}
-                className="inline-flex items-center gap-1.5 text-xs text-[#594630] underline underline-offset-4 transition-colors hover:text-[#14120F] whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex min-h-[40px] items-center gap-1.5 text-xs text-[#594630] underline underline-offset-4 transition-colors hover:text-[#14120F] whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Ruler className="h-3.5 w-3.5 text-[#806747]" strokeWidth={1.4} />
+                <Ruler className="h-3.5 w-3.5 text-[#594630]" strokeWidth={1.4} />
                 <span>{t('sizeGuide')}</span>
               </button>
             </div>
 
             <div
-              className={`mt-3 grid grid-cols-5 gap-2 ${
+              className={`mt-3 grid grid-cols-3 sm:grid-cols-5 gap-2 ${
                 sizeError ? 'ring-1 ring-[#8A2331] p-1 bg-[#8A2331]/5' : ''
               }`}
               role="group"
               aria-label={t('selectYourSize')}
             >
-              {ABAYA_SIZES.map((spec) => {
+              {availableSizes.map((spec) => {
                 const isSelected = selectedSize === spec.code;
                 return (
                   <button
@@ -1400,8 +1099,8 @@ export function ProductPage() {
                   · Length {selectedSizeSpec.lengthIn} ({selectedSizeSpec.lengthCm})
                 </p>
               ) : (
-                <p className={sizeError ? 'font-medium text-[#8A2331]' : 'text-[#806747]'}>
-                  {sizeError ? t('selectSize') : 'Choose a paired abaya size & length (XS / 52 to XL / 60).'}
+                <p className={sizeError ? 'font-medium text-[#8A2331]' : 'text-[#594630]'}>
+                  {sizeError ? t('selectSize') : 'Choose a paired abaya size & length.'}
                 </p>
               )}
             </div>
@@ -1416,7 +1115,7 @@ export function ProductPage() {
               className="flex w-full items-center justify-between px-4 py-3 text-start cursor-pointer"
             >
               <span className="eyebrow flex items-center gap-2 text-[0.6rem] text-[#14120F]">
-                <Sparkles className="h-3.5 w-3.5 text-[#806747]" strokeWidth={1.4} />
+                <Sparkles className="h-3.5 w-3.5 text-[#594630]" strokeWidth={1.4} />
                 Personalised Tailoring &amp; Details
               </span>
               <ChevronDown
@@ -1503,48 +1202,58 @@ export function ProductPage() {
 
           {/* 7. Primary Buy Now & Add to Bag Action Bar */}
           <div ref={primaryCtaRef} className="mt-7 space-y-2.5">
-            <div className="flex flex-wrap items-stretch gap-2.5">
-              <div className="flex items-center border border-[#E8DCC8] bg-[#F8F4EC]">
+            {isOutOfStock ? (
+              <div className="border border-[#C2A477]/60 bg-[#E8DCC8]/35 px-4 py-3.5 text-center text-xs text-[#594630]">
+                Currently Out of Stock — Request a bespoke commission or contact our Private Client team below.
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-stretch gap-2.5">
+                <div className="flex items-center border border-[#E8DCC8] bg-[#F8F4EC]">
+                  <button
+                    type="button"
+                    aria-label={t('decreaseQuantity')}
+                    onClick={() => setQty((n) => Math.max(1, n - 1))}
+                    className="flex h-12 w-10 items-center justify-center text-[#14120F] hover:bg-[#E8DCC8]/50 cursor-pointer"
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </button>
+                  <span
+                    className="w-8 text-center tabular-nums text-sm text-[#14120F]"
+                    aria-label={t('quantity')}
+                  >
+                    {qty}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={t('increaseQuantity')}
+                    onClick={() =>
+                      setQty((n) =>
+                        Math.min(typeof product.stockQty === 'number' && product.stockQty > 0 ? product.stockQty : 20, n + 1)
+                      )
+                    }
+                    className="flex h-12 w-10 items-center justify-center text-[#14120F] hover:bg-[#E8DCC8]/50 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
                 <button
                   type="button"
-                  aria-label={t('decreaseQuantity')}
-                  onClick={() => setQty((n) => Math.max(1, n - 1))}
-                  className="flex h-12 w-10 items-center justify-center text-[#14120F] hover:bg-[#E8DCC8]/50 cursor-pointer"
+                  onClick={handleBuyNow}
+                  className="flex min-h-[48px] flex-1 items-center justify-center whitespace-nowrap border border-[#C2A477] bg-[#C2A477] px-5 text-[0.65rem] font-medium uppercase tracking-[0.2em] text-[#14120F] transition-colors duration-200 hover:bg-[#14120F] hover:text-[#F8F4EC] cursor-pointer"
                 >
-                  <Minus className="h-3.5 w-3.5" />
+                  {t('buyNow')}
                 </button>
-                <span
-                  className="w-8 text-center tabular-nums text-sm text-[#14120F]"
-                  aria-label={t('quantity')}
-                >
-                  {qty}
-                </span>
+
                 <button
                   type="button"
-                  aria-label={t('increaseQuantity')}
-                  onClick={() => setQty((n) => n + 1)}
-                  className="flex h-12 w-10 items-center justify-center text-[#14120F] hover:bg-[#E8DCC8]/50 cursor-pointer"
+                  onClick={handleAdd}
+                  className={luxButtonClass('dark', 'flex-1 whitespace-nowrap min-h-[48px]')}
                 >
-                  <Plus className="h-3.5 w-3.5" />
+                  {t('addToBag')}
                 </button>
               </div>
-
-              <button
-                type="button"
-                onClick={handleBuyNow}
-                className="flex min-h-[48px] flex-1 items-center justify-center whitespace-nowrap border border-[#C2A477] bg-[#C2A477] px-5 text-[0.65rem] font-medium uppercase tracking-[0.2em] text-[#14120F] transition-colors duration-200 hover:bg-[#14120F] hover:text-[#F8F4EC] cursor-pointer"
-              >
-                {t('buyNow')}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleAdd}
-                className={luxButtonClass('dark', 'flex-1 whitespace-nowrap min-h-[48px]')}
-              >
-                {t('addToBag')}
-              </button>
-            </div>
+            )}
 
             <div className="grid grid-cols-3 gap-2">
               <button
@@ -1612,8 +1321,6 @@ export function ProductPage() {
                 channel: 'WhatsApp Product Concierge',
                 garment: product.name,
                 shade: `${activeColour} (${activeHex})`,
-                previewReference: activeAiPreview?.reference || 'Original photo',
-                garmentLayer: activeRegionMeta?.label.en || 'Main garment',
                 size: selectedSize || 'To confirm',
                 region: currentRegion.name.en,
               })
@@ -1623,11 +1330,11 @@ export function ProductPage() {
             {t('whatsappEnquire')}
           </a>
 
-          {/* VIP Atelier Assurances Hairline Grid */}
+          {/* Atelier Assurances Hairline Grid */}
           <div className="mt-7 grid grid-cols-2 gap-px border border-[#E8DCC8] bg-[#E8DCC8]">
             <div className="bg-[#F8F4EC] p-3.5">
               <div className="flex items-center gap-2 text-[0.62rem] font-medium uppercase tracking-[0.14em] text-[#14120F]">
-                <Truck className="h-3.5 w-3.5 text-[#806747]" />
+                <Truck className="h-3.5 w-3.5 text-[#594630]" />
                 <span>Global Express</span>
               </div>
               <p className="mt-1 text-[0.68rem] text-[#594630]">
@@ -1636,7 +1343,7 @@ export function ProductPage() {
             </div>
             <div className="bg-[#F8F4EC] p-3.5">
               <div className="flex items-center gap-2 text-[0.62rem] font-medium uppercase tracking-[0.14em] text-[#14120F]">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#806747]" />
+                <ShieldCheck className="h-3.5 w-3.5 text-[#594630]" />
                 <span>Atelier Authentic</span>
               </div>
               <p className="mt-1 text-[0.68rem] text-[#594630]">
@@ -1650,6 +1357,9 @@ export function ProductPage() {
             <div>
               <h2 className="eyebrow text-[#594630]">{t('fabricAndDetails')}</h2>
               <p className="mt-2 text-sm font-medium text-[#14120F]">{product.fabric}</p>
+              {product.embroideryDetails && (
+                <p className="mt-1 text-xs text-[#594630]">{product.embroideryDetails}</p>
+              )}
               <p className="mt-1 font-display text-base italic text-[#29211C]">
                 {product.highlight}
               </p>
@@ -1668,17 +1378,23 @@ export function ProductPage() {
             <details open className="group border-b border-[#E8DCC8]">
               <summary className="eyebrow flex cursor-pointer list-none items-center justify-between py-5 text-[#14120F]">
                 {t('productInformation')}
-                <span className="text-[#806747] transition-transform group-open:rotate-45">
+                <span className="text-[#594630] transition-transform group-open:rotate-45">
                   +
                 </span>
               </summary>
               <div className="pb-6 text-sm leading-relaxed text-[#594630]" dir="ltr">
+                {product.sku && (
+                  <p className="mb-2 text-xs text-[#594630]">
+                    <span className="text-[#14120F]">SKU:</span> {product.sku}
+                  </p>
+                )}
                 <p className="mb-3">
                   <span className="text-[#14120F]">{t('fabric')}:</span> {product.fabric}
                 </p>
                 <p className="mb-3">
                   <span className="text-[#14120F]">{t('colour')}:</span> {activeColour} ({activeHex}) ·{' '}
-                  <span className="text-[#14120F]">{t('size')}:</span> XS / 52, S / 54, M / 56, L / 58, XL / 60
+                  <span className="text-[#14120F]">{t('size')}:</span>{' '}
+                  {availableSizes.map((s) => s.code).join(', ')}
                 </p>
                 <ul className="space-y-2">
                   {product.details.map((d) => (
@@ -1694,7 +1410,7 @@ export function ProductPage() {
             <details className="group border-b border-[#E8DCC8]">
               <summary className="eyebrow flex cursor-pointer list-none items-center justify-between py-5 text-[#14120F]">
                 {t('shipping')}
-                <span className="text-[#806747] transition-transform group-open:rotate-45">
+                <span className="text-[#594630] transition-transform group-open:rotate-45">
                   +
                 </span>
               </summary>
@@ -1707,7 +1423,7 @@ export function ProductPage() {
             <details className="group border-b border-[#E8DCC8]">
               <summary className="eyebrow flex cursor-pointer list-none items-center justify-between py-5 text-[#14120F]">
                 {t('care')}
-                <span className="text-[#806747] transition-transform group-open:rotate-45">
+                <span className="text-[#594630] transition-transform group-open:rotate-45">
                   +
                 </span>
               </summary>
@@ -1744,7 +1460,7 @@ export function ProductPage() {
       )}
 
       {/* Mobile Sticky Quick-Buy & Add Bar */}
-      {showStickyBar && (
+      {showStickyBar && !isOutOfStock && (
         <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2.5 border-t border-[#C2A477]/45 bg-[#F8F4EC]/95 px-3.5 py-2.5 shadow-lg backdrop-blur-md lg:hidden">
           <div className="min-w-0 flex-1">
             <p className="truncate font-display text-sm text-[#14120F]" dir="ltr">
@@ -1801,9 +1517,12 @@ export function ProductPage() {
           <div className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto border border-[#C2A477]/50 bg-[#F8F4EC] p-6 shadow-2xl sm:p-8">
             <button
               type="button"
-              onClick={() => setShowBespokeModal(false)}
+              onClick={() => {
+                setShowBespokeModal(false);
+                modalPreviousFocusRef.current?.focus();
+              }}
               aria-label={t('close')}
-              className="absolute end-5 top-5 text-[#594630] hover:text-[#14120F] cursor-pointer"
+              className="absolute end-4 top-4 flex h-11 w-11 items-center justify-center text-[#594630] hover:text-[#14120F] cursor-pointer"
             >
               <X className="h-5 w-5" />
             </button>
@@ -1922,16 +1641,14 @@ export function ProductPage() {
         >
           <div className="flex items-center justify-between px-6 py-4">
             <span className="tabular-nums text-xs text-[#E8DCC8]">
-              {showingAiImage
-                ? `${t('aiPreviewLabel')} (${activeColour})`
-                : `${activeImage + 1} / ${product.images.length}`}
+              {activeImage + 1} / {product.images.length}
             </span>
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setZoomed((z) => !z)}
                 aria-label={zoomed ? t('zoomOut') : t('zoomIn')}
-                className="flex h-10 w-10 items-center justify-center hover:text-[#C2A477] cursor-pointer"
+                className="flex h-11 w-11 items-center justify-center hover:text-[#C2A477] cursor-pointer"
               >
                 {zoomed ? <ZoomOut className="h-5 w-5" /> : <ZoomIn className="h-5 w-5" />}
               </button>
@@ -1940,9 +1657,10 @@ export function ProductPage() {
                 onClick={() => {
                   setLightboxOpen(false);
                   setZoomed(false);
+                  modalPreviousFocusRef.current?.focus();
                 }}
                 aria-label={t('close')}
-                className="flex h-10 w-10 items-center justify-center hover:text-[#C2A477] cursor-pointer"
+                className="flex h-11 w-11 items-center justify-center hover:text-[#C2A477] cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>

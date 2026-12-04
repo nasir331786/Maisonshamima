@@ -207,10 +207,18 @@ service cloud.firestore {
         allow create: if isVerifiedUser()
           && isValidId(userId)
           && isValidId(productSlug)
-          && isOwner(userId)
           && isValidWishlistItem(incoming(), userId, productSlug)
+          && isOwner(userId)
           && incoming().addedAt == request.time;
-        allow update: if false;
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(productSlug)
+          && isValidWishlistItem(incoming(), userId, productSlug)
+          && isOwner(userId)
+          && incoming().uid == existing().uid
+          && incoming().productSlug == existing().productSlug
+          && incoming().addedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['addedAt']);
         allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(productSlug) && isOwner(userId);
       }
 

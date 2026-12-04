@@ -4,8 +4,14 @@ import {
   CURRENCIES,
   formatCurrencyFromUSD,
   INTERNATIONAL_REGIONS,
+  PRODUCTS as STATIC_PRODUCTS,
   type CurrencyCode,
+  type Product,
 } from '../data/catalog';
+import {
+  DEFAULT_WEBSITE_CONTENT,
+  type WebsiteContentConfig,
+} from '../data/siteContent';
 import {
   CANONICAL_RECOLOUR_SHADES,
   type GarmentRegionId,
@@ -123,7 +129,7 @@ const DEFAULT_RECOLOUR_CONFIG: RecolourConfigSnapshot = {
 interface StoreContextValue {
   lines: BagLine[];
   bagCount: number;
-  addToBag: (line: BagLine) => void;
+  addToBag: (line: BagLine) => 'added' | 'capped' | 'blocked';
   setQty: (slug: string, size: string, qty: number, colour?: string) => void;
   removeFromBag: (slug: string, size: string, colour?: string) => void;
   clearBag: () => void;
@@ -196,6 +202,15 @@ interface StoreContextValue {
 
   videoConfig: VideoShowcaseSnapshot;
   refreshVideoConfig: () => Promise<void>;
+
+  catalogProducts: Product[];
+  catalogLoaded: boolean;
+  getProductBySlugLive: (slug: string) => Product | undefined;
+  getProductsByCategoryLive: (category: string) => Product[];
+  refreshCatalog: () => Promise<void>;
+
+  siteContent: WebsiteContentConfig;
+  refreshSiteContent: () => Promise<void>;
 }
 
 const StoreContext = createContext<StoreContextValue | null>(null);
@@ -209,7 +224,8 @@ const CURRENCY_KEY = 'maison-shamima-currency';
 const CURRENCY_MANUAL_KEY = 'maison-shamima-currency-manual';
 const PROFILE_KEY = 'maison-shamima-profile';
 const ENQUIRIES_KEY = 'maison-shamima-enquiries';
-const WHATSAPP_KEY = 'maison-shamima-whatsapp-config';
+const WHATSAPP_KEY = 'maison-shamima-whatsapp-config-v2';
+const LEGACY_WHATSAPP_KEY = 'maison-shamima-whatsapp-config';
 const COOKIE_KEY = 'maison-shamima-cookie-pref';
 
 function detectLocaleDefaultCurrency(regionFallback: CurrencyCode): CurrencyCode {
@@ -253,12 +269,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   >({});
   const [videoConfig, setVideoConfig] =
     useState<VideoShowcaseSnapshot>(DEFAULT_VIDEO_SHOWCASE);
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>(STATIC_PRODUCTS);
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
+  const [siteContent, setSiteContent] = useState<WebsiteContentConfig>(DEFAULT_WEBSITE_CONTENT);
   const [expressBuyLine, setExpressBuyLine] = useState<BagLine | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [asyncError, setAsyncError] = useState<Error | null>(null);
 
   const [isBagOpen, setIsBagOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -272,6 +290,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   regionRef.current = regionCode;
   const currencyRef = useRef<CurrencyCode>(currencyCode);
   currencyRef.current = currencyCode;
+  const catalogProductsRef = useRef<Product[]>(catalogProducts);
+  catalogProductsRef.current = catalogProducts;
 
   const refreshRecolourConfig = useCallback(async () => {
     try {
@@ -307,10 +327,53 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const refreshCatalog = useCallback(async () => {
+    try {
+      const res = await fetch('/api/storefront/catalog');
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (!res.ok || !ct.includes('application/json')) return;
+      const data = (await res.json()) as {
+        ok?: boolean;
+        products?: Product[];
+      };
+      if (data.ok && Array.isArray(data.products)) {
+        setCatalogProducts(data.products);
+        setCatalogLoaded(true);
+      }
+    } catch {
+      // Static fallback preserved
+    }
+  }, []);
+
+  const refreshSiteContent = useCallback(async () => {
+    try {
+      const res = await fetch('/api/storefront/content');
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (!res.ok || !ct.includes('application/json')) return;
+      const data = (await res.json()) as {
+        ok?: boolean;
+        content?: WebsiteContentConfig;
+      };
+      if (data.ok && data.content) {
+        setSiteContent(data.content);
+        if (data.content.contactDetails?.whatsappNumber) {
+          setWhatsappConfig((prev) => ({
+            ...prev,
+            contactNumber: data.content!.contactDetails.whatsappNumber,
+          }));
+        }
+      }
+    } catch {
+      // Default fallback preserved
+    }
+  }, []);
+
   useEffect(() => {
     void refreshRecolourConfig();
     void refreshVideoConfig();
-  }, [refreshRecolourConfig, refreshVideoConfig]);
+    void refreshCatalog();
+    void refreshSiteContent();
+  }, [refreshRecolourConfig, refreshVideoConfig, refreshCatalog, refreshSiteContent]);
 
   useEffect(() => {
     try {
@@ -350,6 +413,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const savedEnquiries = localStorage.getItem(ENQUIRIES_KEY);
       if (savedEnquiries) setEnquiries(JSON.parse(savedEnquiries));
 
+      try {
+        localStorage.removeItem(LEGACY_WHATSAPP_KEY);
+      } catch {
+        // Ignore legacy storage cleanup errors
+      }
       const savedWa = localStorage.getItem(WHATSAPP_KEY);
       if (savedWa) {
         const parsed = JSON.parse(savedWa);
@@ -460,11 +528,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }
           );
         } catch (err) {
-          setAsyncError(err instanceof Error ? err : new Error(String(err)));
+          console.warn('Cloud subscription fallback active:', err);
         }
       } catch (err) {
         if (!cancelled) {
-          setAsyncError(err instanceof Error ? err : new Error(String(err)));
+          console.warn('Cloud profile hydration fallback active:', err);
         }
       }
     });
@@ -528,27 +596,81 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addToBag = useCallback(
-    (item: BagLine) => {
-      let mergedItem = item;
+    (item: BagLine): 'added' | 'capped' | 'blocked' => {
+      const product = catalogProductsRef.current.find((p) => p.slug === item.slug);
+      if (
+        product &&
+        (product.status === 'out_of_stock' ||
+          (typeof product.stockQty === 'number' && product.stockQty <= 0))
+      ) {
+        showToast('Currently Out of Stock', product.name);
+        return 'blocked';
+      }
+
+      const hasStockCap = typeof product?.stockQty === 'number';
+      const maxStock = hasStockCap
+        ? Math.min(50, Math.max(0, product!.stockQty!))
+        : 50;
+
+      const currentLines = linesRef.current;
+      const otherVariantsQty = currentLines
+        .filter(
+          (x) =>
+            x.slug === item.slug &&
+            !sameBagVariant(x, item.slug, item.size, item.colour)
+        )
+        .reduce((sum, x) => sum + x.qty, 0);
+      const existing = currentLines.find((x) =>
+        sameBagVariant(x, item.slug, item.size, item.colour)
+      );
+      const availableForVariant = Math.max(0, maxStock - otherVariantsQty);
+
+      if (existing && existing.qty >= availableForVariant) {
+        showToast(
+          'Maximum atelier stock in bag',
+          product ? `${product.name} (${maxStock} available)` : undefined
+        );
+        return 'blocked';
+      }
+      if (!existing && availableForVariant <= 0) {
+        showToast(
+          'Maximum atelier stock in bag',
+          product ? `${product.name} (${maxStock} available)` : undefined
+        );
+        return 'blocked';
+      }
+
+      const requestedQty = Math.max(1, item.qty);
+      const targetQty = existing
+        ? Math.min(availableForVariant, existing.qty + requestedQty)
+        : Math.min(availableForVariant, requestedQty);
+      const wasClamped = existing
+        ? targetQty < existing.qty + requestedQty
+        : targetQty < requestedQty;
+
+      const mergedItem: BagLine = existing
+        ? {
+            ...existing,
+            qty: targetQty,
+            colourCode: item.colourCode ?? existing.colourCode,
+            customisation: item.customisation ?? existing.customisation,
+          }
+        : {
+            ...item,
+            qty: targetQty,
+          };
+
       setLines((prev) => {
         const idx = prev.findIndex((x) =>
           sameBagVariant(x, item.slug, item.size, item.colour)
         );
-        if (idx === -1) return [...prev, item];
-        return prev.map((x, i) => {
-          if (i !== idx) return x;
-          mergedItem = {
-            ...x,
-            qty: Math.min(50, x.qty + item.qty),
-            colourCode: item.colourCode ?? x.colourCode,
-            customisation: item.customisation ?? x.customisation,
-          };
-          return mergedItem;
-        });
+        if (idx === -1) return [...prev, mergedItem];
+        return prev.map((x, i) => (i === idx ? mergedItem : x));
       });
+
       if (firebaseUser?.emailVerified) {
         void upsertBagDoc(firebaseUser.uid, mergedItem).catch((err) =>
-          setAsyncError(err instanceof Error ? err : new Error(String(err)))
+          console.warn('Bag item saved locally (cloud sync deferred):', err)
         );
       }
       trackEvent('add_to_bag', {
@@ -556,28 +678,64 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         size: item.size,
         colour: item.colour || 'Signature',
       });
+
+      if (wasClamped) {
+        showToast(
+          'Adjusted to available atelier stock',
+          product ? `${product.name} · Qty ${targetQty}` : undefined
+        );
+        return 'capped';
+      }
+      return 'added';
     },
-    [trackEvent, firebaseUser]
+    [trackEvent, firebaseUser, showToast]
   );
 
   const setQty = useCallback(
     (slug: string, size: string, qty: number, colour?: string) => {
-      const clampedQty = Math.min(50, Math.max(1, qty));
-      let updatedLine: BagLine | null = null;
+      const product = catalogProductsRef.current.find((p) => p.slug === slug);
+      const hasStockCap = typeof product?.stockQty === 'number';
+      const maxStock =
+        product?.status === 'out_of_stock'
+          ? 0
+          : hasStockCap
+            ? Math.min(50, Math.max(0, product!.stockQty!))
+            : 50;
+
+      const currentLines = linesRef.current;
+      const otherVariantsQty = currentLines
+        .filter((x) => x.slug === slug && !sameBagVariant(x, slug, size, colour))
+        .reduce((sum, x) => sum + x.qty, 0);
+      const availableForVariant = Math.max(1, maxStock - otherVariantsQty);
+
+      if (qty > availableForVariant && hasStockCap && product) {
+        showToast(
+          'Maximum atelier stock reached',
+          `${product.name} (${maxStock} available)`
+        );
+      }
+
+      const clampedQty = Math.min(availableForVariant, Math.max(1, qty));
+      const existing = currentLines.find((x) =>
+        sameBagVariant(x, slug, size, colour)
+      );
+      const updatedLine: BagLine | null = existing
+        ? { ...existing, qty: clampedQty }
+        : null;
+
       setLines((prev) =>
         prev.map((x) => {
           if (!sameBagVariant(x, slug, size, colour)) return x;
-          updatedLine = { ...x, qty: clampedQty };
-          return updatedLine;
+          return { ...x, qty: clampedQty };
         })
       );
       if (firebaseUser?.emailVerified && updatedLine) {
         void upsertBagDoc(firebaseUser.uid, updatedLine).catch((err) =>
-          setAsyncError(err instanceof Error ? err : new Error(String(err)))
+          console.warn('Bag quantity saved locally (cloud sync deferred):', err)
         );
       }
     },
-    [firebaseUser]
+    [firebaseUser, showToast]
   );
 
   const removeFromBag = useCallback(
@@ -587,7 +745,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       );
       if (firebaseUser?.emailVerified) {
         void deleteBagDoc(firebaseUser.uid, slug, size, colour).catch((err) =>
-          setAsyncError(err instanceof Error ? err : new Error(String(err)))
+          console.warn('Bag item removal saved locally:', err)
         );
       }
     },
@@ -598,7 +756,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setLines([]);
     if (firebaseUser?.emailVerified) {
       void clearBagDocs(firebaseUser.uid).catch((err) =>
-        setAsyncError(err instanceof Error ? err : new Error(String(err)))
+        console.warn('Bag cleared locally (cloud sync deferred):', err)
       );
     }
   }, [firebaseUser]);
@@ -618,9 +776,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const op = exists
           ? removeWishlistDoc(firebaseUser.uid, slug)
           : addWishlistDoc(firebaseUser.uid, slug);
-        void op.catch((err) =>
-          setAsyncError(err instanceof Error ? err : new Error(String(err)))
-        );
+        void op.catch((err) => {
+          console.warn('Wishlist saved locally (cloud sync deferred):', err);
+        });
       }
     },
     [trackEvent, firebaseUser]
@@ -748,14 +906,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             next,
             regionRef.current,
             currencyRef.current
-          ).catch((err) =>
-            setAsyncError(err instanceof Error ? err : new Error(String(err)))
-          );
+          ).catch((err) => {
+            console.warn('Profile saved locally (cloud sync deferred):', err);
+            showToast('Profile saved on this device', 'Cloud sync will retry on next connection.');
+          });
         }
         return next;
       });
     },
-    [firebaseUser]
+    [firebaseUser, showToast]
   );
 
   const signOut = useCallback(async () => {
@@ -789,10 +948,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setEnquiries((prev) => [record, ...prev]);
       if (firebaseUser?.emailVerified) {
         void createEnquiryDoc(firebaseUser.uid, record).catch((err) =>
-          setAsyncError(err instanceof Error ? err : new Error(String(err)))
+          console.warn('Enquiry recorded via storefront API (cloud mirror deferred):', err)
         );
       }
       const channel = (details.channel || '').toLowerCase();
+      if (kind !== 'order') {
+        void fetch('/api/enquiries', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          keepalive: true,
+          body: JSON.stringify({
+            kind: channel.includes('whatsapp') ? 'chat' : kind,
+            reference,
+            name: details.name || '',
+            email: details.email || '',
+            phone: details.phone || '',
+            country: details.country || details.region || '',
+            garment: details.garment || '',
+            subject: details.occasion || details.channel || kind,
+            message: details.message || `Shade: ${details.shade || 'Atelier default'} · Size: ${details.size || 'Confirm'}`,
+            details,
+          }),
+        }).catch(() => {});
+      }
       if (kind === 'order') {
         trackEvent('order_enquiry', { reference, subtotal: details.subtotal || '' });
       } else if (channel.includes('whatsapp')) {
@@ -810,7 +988,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setEnquiries((prev) => prev.map((e) => (e.id === id ? { ...e, status } : e)));
       if (firebaseUser && isVerifiedAdminUser(firebaseUser)) {
         void updateEnquiryStatusDoc(id, status).catch((err) =>
-          setAsyncError(err instanceof Error ? err : new Error(String(err)))
+          console.warn('Enquiry status sync deferred:', err)
         );
       }
     },
@@ -860,9 +1038,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [firebaseUser]
   );
 
-  if (asyncError) {
-    throw asyncError;
-  }
+  const getProductBySlugLive = useCallback(
+    (slug: string) => catalogProducts.find((p) => p.slug === slug),
+    [catalogProducts]
+  );
+
+  const getProductsByCategoryLive = useCallback(
+    (category: string) => catalogProducts.filter((p) => p.category === category),
+    [catalogProducts]
+  );
 
   const value = useMemo<StoreContextValue>(
     () => ({
@@ -920,6 +1104,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       cachePreviewRecord,
       videoConfig,
       refreshVideoConfig,
+      catalogProducts,
+      catalogLoaded,
+      getProductBySlugLive,
+      getProductsByCategoryLive,
+      refreshCatalog,
+      siteContent,
+      refreshSiteContent,
     }),
     [
       lines,
@@ -970,6 +1161,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       cachePreviewRecord,
       videoConfig,
       refreshVideoConfig,
+      catalogProducts,
+      catalogLoaded,
+      getProductBySlugLive,
+      getProductsByCategoryLive,
+      refreshCatalog,
+      siteContent,
+      refreshSiteContent,
     ]
   );
 

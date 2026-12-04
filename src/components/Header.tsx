@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Globe,
   Heart,
@@ -19,9 +19,7 @@ import {
   COUTURE_CHAPTERS,
   CURRENCIES,
   formatUSD,
-  getProductBySlug,
   INTERNATIONAL_REGIONS,
-  PRODUCTS,
   type CurrencyCode,
 } from '../data/catalog';
 import { useLang } from '../context/LanguageContext';
@@ -55,13 +53,18 @@ export function Header() {
     addEnquiry,
     setExpressBuyLine,
     previewMemoryCache,
+    catalogProducts,
+    getProductBySlugLive,
+    siteContent,
   } = useStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [megaMenuOpen, setMegaMenuOpen] = useState(false);
   const [regionMenuOpen, setRegionMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const location = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -69,13 +72,34 @@ export function Header() {
     setRegionMenuOpen(false);
   }, [location.pathname, location.search]);
 
+  useEffect(() => {
+    if (!isSearchOpen) return;
+    const timer = window.setTimeout(() => {
+      searchInputRef.current?.focus({ preventScroll: true });
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [isSearchOpen]);
+
+  useEffect(() => {
+    if (!isSearchOpen && !isBagOpen && !mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isSearchOpen) closeSearch();
+        if (isBagOpen) closeBag();
+        if (mobileMenuOpen) setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isSearchOpen, isBagOpen, mobileMenuOpen, closeSearch, closeBag]);
+
   const currentRegion =
     INTERNATIONAL_REGIONS.find((r) => r.code === regionCode) ?? INTERNATIONAL_REGIONS[0];
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return PRODUCTS.slice(0, 4);
-    return PRODUCTS.filter(
+    if (!q) return catalogProducts.slice(0, 4);
+    return catalogProducts.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
         p.colour.toLowerCase().includes(q) ||
@@ -84,15 +108,15 @@ export function Header() {
         p.description.toLowerCase().includes(q) ||
         p.fabricSwatches.some((s) => s.name.toLowerCase().includes(q))
     );
-  }, [searchQuery]);
+  }, [searchQuery, catalogProducts]);
 
   const subtotal = useMemo(
     () =>
       lines.reduce((sum, item) => {
-        const p = getProductBySlug(item.slug);
+        const p = getProductBySlugLive(item.slug);
         return sum + (p?.price ?? 0) * item.qty;
       }, 0),
-    [lines]
+    [lines, getProductBySlugLive]
   );
 
   const bagWhatsAppUrl = useMemo(() => {
@@ -100,7 +124,7 @@ export function Header() {
     const msg = [
       'Hello Maison Shamima, I would like to order:',
       ...lines.map((line) => {
-        const p = getProductBySlug(line.slug);
+        const p = getProductBySlugLive(line.slug);
         if (!p) return '';
         const chosenColour = line.colour || p.colour;
         const chosenCode = line.colourCode || line.customisation?.colourCode || '';
@@ -135,13 +159,13 @@ export function Header() {
       .filter(Boolean)
       .join('\n');
     return buildWhatsAppUrl(msg, whatsappConfig.contactNumber);
-  }, [lines, subtotal, currentRegion, currencyCode, formatPrice, whatsappConfig.contactNumber]);
+  }, [lines, subtotal, currentRegion, currencyCode, formatPrice, whatsappConfig.contactNumber, getProductBySlugLive]);
 
   return (
     <>
       {/* Slim editorial announcement bar (hidden on small mobile to preserve viewport height) */}
       <div className="hidden sm:block bg-[#29211C] px-4 py-1.5 text-center text-[0.65rem] tracking-[0.22em] text-[#E8DCC8] uppercase rtl:tracking-normal rtl:text-xs">
-        {t('announce')}
+        {pick(siteContent.announcementBar) || t('announce')}
       </div>
 
       <header
@@ -160,40 +184,50 @@ export function Header() {
               <Menu className="h-5 w-5" strokeWidth={1.35} />
             </button>
 
-            <nav className="hidden items-center gap-6 lg:flex" aria-label="Primary">
-              <button
-                type="button"
-                onClick={() => setMegaMenuOpen((v) => !v)}
-                onMouseEnter={() => setMegaMenuOpen(true)}
-                className="eyebrow whitespace-nowrap shrink-0 text-[#806747] transition-colors hover:text-[#14120F] cursor-pointer"
+            <nav className="hidden items-center gap-5 xl:gap-6 lg:flex" aria-label="Primary">
+              <Link
+                to="/"
+                className={`eyebrow whitespace-nowrap shrink-0 transition-colors hover:text-[#14120F] ${
+                  location.pathname === '/' ? 'text-[#14120F]' : 'text-[#594630]'
+                }`}
               >
-                {t('navCollections')}
-              </button>
+                {t('navHome')}
+              </Link>
               <Link
                 to="/shop"
+                onMouseEnter={() => setMegaMenuOpen(true)}
+                onFocus={() => setMegaMenuOpen(true)}
                 className={`eyebrow whitespace-nowrap shrink-0 transition-colors hover:text-[#14120F] ${
-                  location.pathname === '/shop' ? 'text-[#14120F]' : 'text-[#806747]'
+                  location.pathname === '/shop' || location.pathname.startsWith('/collections/')
+                    ? 'text-[#14120F]'
+                    : 'text-[#594630]'
                 }`}
               >
                 {t('navShop')}
               </Link>
               <Link
-                to="/craftsmanship"
-                className={`eyebrow whitespace-nowrap shrink-0 transition-colors hover:text-[#14120F] ${
-                  location.pathname === '/craftsmanship'
-                    ? 'text-[#14120F]'
-                    : 'text-[#806747]'
-                }`}
-              >
-                {t('navCraft')}
-              </Link>
-              <Link
                 to="/bespoke"
                 className={`eyebrow whitespace-nowrap shrink-0 transition-colors hover:text-[#14120F] ${
-                  location.pathname === '/bespoke' ? 'text-[#14120F]' : 'text-[#806747]'
+                  location.pathname === '/bespoke' ? 'text-[#14120F]' : 'text-[#594630]'
                 }`}
               >
                 {t('navBespoke')}
+              </Link>
+              <Link
+                to="/our-story"
+                className={`eyebrow whitespace-nowrap shrink-0 transition-colors hover:text-[#14120F] ${
+                  location.pathname === '/our-story' ? 'text-[#14120F]' : 'text-[#594630]'
+                }`}
+              >
+                {t('navStory')}
+              </Link>
+              <Link
+                to="/contact"
+                className={`eyebrow whitespace-nowrap shrink-0 transition-colors hover:text-[#14120F] ${
+                  location.pathname === '/contact' ? 'text-[#14120F]' : 'text-[#594630]'
+                }`}
+              >
+                {t('navContact')}
               </Link>
             </nav>
           </div>
@@ -212,7 +246,7 @@ export function Header() {
               type="button"
               onClick={openSearch}
               aria-label={t('search')}
-              className="flex h-10 w-10 items-center justify-center text-[#14120F] transition-colors hover:text-[#C2A477] cursor-pointer"
+              className="flex h-11 w-11 items-center justify-center text-[#14120F] transition-colors hover:text-[#C2A477] cursor-pointer"
             >
               <Search className="h-[18px] w-[18px]" strokeWidth={1.35} />
             </button>
@@ -221,10 +255,10 @@ export function Header() {
               <Link
                 to="/compare"
                 aria-label={t('compareCreations')}
-                className="relative hidden md:flex h-10 w-10 items-center justify-center text-[#14120F] transition-colors hover:text-[#C2A477]"
+                className="relative hidden md:flex h-11 w-11 items-center justify-center text-[#14120F] transition-colors hover:text-[#C2A477]"
               >
                 <Layers className="h-[17px] w-[17px]" strokeWidth={1.35} />
-                <span className="absolute end-0.5 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-[#C2A477] px-1 text-[0.6rem] tabular-nums text-[#14120F]">
+                <span className="absolute end-1 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#C2A477] px-1 text-[0.6rem] tabular-nums text-[#14120F]">
                   {compareSlugs.length}
                 </span>
               </Link>
@@ -233,18 +267,18 @@ export function Header() {
             <Link
               to="/wishlist"
               aria-label={t('wishlist')}
-              className="relative hidden sm:flex h-10 w-10 items-center justify-center text-[#14120F] transition-colors hover:text-[#C2A477]"
+              className="relative hidden sm:flex h-11 w-11 items-center justify-center text-[#14120F] transition-colors hover:text-[#C2A477]"
             >
               <Heart className="h-[18px] w-[18px]" strokeWidth={1.35} />
               {wishlist.length > 0 && (
-                <span className="absolute end-1 top-1.5 h-1.5 w-1.5 rounded-full bg-[#C2A477]" />
+                <span className="absolute end-1.5 top-2 h-1.5 w-1.5 rounded-full bg-[#C2A477]" />
               )}
             </Link>
 
             <Link
               to="/account"
               aria-label={t('account')}
-              className="hidden md:flex h-10 w-10 items-center justify-center text-[#14120F] transition-colors hover:text-[#C2A477]"
+              className="hidden md:flex h-11 w-11 items-center justify-center text-[#14120F] transition-colors hover:text-[#C2A477]"
             >
               <User className="h-[18px] w-[18px]" strokeWidth={1.35} />
             </Link>
@@ -254,7 +288,7 @@ export function Header() {
                 type="button"
                 onClick={() => setRegionMenuOpen((v) => !v)}
                 aria-label="Language and shipping destination"
-                className="flex h-10 items-center gap-1.5 px-2 text-xs text-[#806747] transition-colors hover:text-[#14120F] whitespace-nowrap shrink-0 cursor-pointer"
+                className="flex h-11 items-center gap-1.5 px-2 text-xs text-[#594630] transition-colors hover:text-[#14120F] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Globe className="h-3.5 w-3.5 text-[#C2A477]" strokeWidth={1.5} />
                 <span>{currentRegion.code}</span>
@@ -267,7 +301,7 @@ export function Header() {
               {regionMenuOpen && (
                 <div className="absolute end-0 top-full mt-2 w-80 border border-[#E8DCC8] bg-[#F8F4EC] p-5 shadow-lg z-50">
                   <div className="flex items-center justify-between border-b border-[#E8DCC8] pb-3">
-                    <span className="eyebrow text-[#806747]">{t('preferredLanguage')}</span>
+                    <span className="eyebrow text-[#594630]">{t('preferredLanguage')}</span>
                     <div className="flex gap-2">
                       <button
                         type="button"
@@ -275,7 +309,7 @@ export function Header() {
                         className={`px-2.5 py-1 text-xs cursor-pointer transition-colors ${
                           lang === 'en'
                             ? 'bg-[#14120F] text-[#F8F4EC]'
-                            : 'text-[#806747] hover:text-[#14120F]'
+                            : 'text-[#594630] hover:text-[#14120F]'
                         }`}
                       >
                         English
@@ -286,7 +320,7 @@ export function Header() {
                         className={`px-2.5 py-1 text-xs cursor-pointer transition-colors ${
                           lang === 'ar'
                             ? 'bg-[#14120F] text-[#F8F4EC]'
-                            : 'text-[#806747] hover:text-[#14120F]'
+                            : 'text-[#594630] hover:text-[#14120F]'
                         }`}
                       >
                         العربية
@@ -297,7 +331,7 @@ export function Header() {
                   <div className="mt-4">
                     <label
                       htmlFor="header-region-select"
-                      className="eyebrow block text-[#806747]"
+                      className="eyebrow block text-[#594630]"
                     >
                       {t('regionLabel')}
                     </label>
@@ -313,7 +347,7 @@ export function Header() {
                         </option>
                       ))}
                     </select>
-                    <p className="mt-2 text-xs leading-relaxed text-[#806747]">
+                    <p className="mt-2 text-xs leading-relaxed text-[#594630]">
                       {pick(currentRegion.dispatchNote)}
                     </p>
                   </div>
@@ -321,7 +355,7 @@ export function Header() {
                   <div className="mt-4 border-t border-[#E8DCC8] pt-3">
                     <label
                       htmlFor="header-currency-select"
-                      className="eyebrow block text-[#806747]"
+                      className="eyebrow block text-[#594630]"
                     >
                       {t('currencyLabel')}
                     </label>
@@ -337,7 +371,7 @@ export function Header() {
                         </option>
                       ))}
                     </select>
-                    <p className="mt-2 text-[0.7rem] leading-relaxed text-[#806747]">
+                    <p className="mt-2 text-[0.7rem] leading-relaxed text-[#594630]">
                       {t('estimatedConversionNote')}
                     </p>
                   </div>
@@ -348,7 +382,7 @@ export function Header() {
             <button
               type="button"
               onClick={() => setLang(lang === 'en' ? 'ar' : 'en')}
-              className="sm:hidden px-2 py-2 text-xs text-[#806747] hover:text-[#14120F] cursor-pointer"
+              className="sm:hidden flex min-h-[44px] min-w-[44px] items-center justify-center px-2.5 text-xs text-[#594630] hover:text-[#14120F] cursor-pointer"
             >
               {t('langSwitch')}
             </button>
@@ -357,11 +391,11 @@ export function Header() {
               type="button"
               onClick={openBag}
               aria-label={t('bag')}
-              className="relative flex h-10 w-10 items-center justify-center text-[#14120F] transition-colors hover:text-[#C2A477] cursor-pointer"
+              className="relative flex h-11 w-11 items-center justify-center text-[#14120F] transition-colors hover:text-[#C2A477] cursor-pointer"
             >
               <ShoppingBag className="h-[18px] w-[18px]" strokeWidth={1.35} />
               {bagCount > 0 && (
-                <span className="absolute end-0.5 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-[#14120F] px-1 text-[0.6rem] tabular-nums text-[#F8F4EC]">
+                <span className="absolute end-1 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#14120F] px-1 text-[0.6rem] tabular-nums text-[#F8F4EC]">
                   {bagCount}
                 </span>
               )}
@@ -381,7 +415,7 @@ export function Header() {
             >
               <div className="mx-auto grid max-w-7xl grid-cols-12 gap-8 px-8 py-10">
                 <div className="col-span-4 border-e border-[#E8DCC8] pe-8">
-                  <p className="eyebrow text-[#806747]">{t('explore')}</p>
+                  <p className="eyebrow text-[#594630]">{t('explore')}</p>
                   <ul className="mt-5 space-y-3">
                     <li>
                       <Link
@@ -414,7 +448,7 @@ export function Header() {
                         >
                           <span>{pick(col.name)}</span>
                           <span
-                            className="text-sm text-[#C2A477]"
+                            className="text-sm text-[#594630]"
                             style={{ fontFamily: 'var(--font-arabic)' }}
                           >
                             {col.arabicWord}
@@ -423,9 +457,9 @@ export function Header() {
                       </li>
                     ))}
                   </ul>
-                  <div className="mt-6 flex gap-6 border-t border-[#E8DCC8] pt-4 text-xs text-[#806747]">
-                    <Link to="/our-story" className="hover:text-[#14120F]">
-                      {t('navStory')}
+                  <div className="mt-6 flex gap-6 border-t border-[#E8DCC8] pt-4 text-xs text-[#594630]">
+                    <Link to="/craftsmanship" className="hover:text-[#14120F]">
+                      {t('navCraft')}
                     </Link>
                     <Link to="/compare" className="hover:text-[#14120F]">
                       {t('compareCreations')}
@@ -449,7 +483,7 @@ export function Header() {
                       <p className="mt-3 font-display text-lg text-[#14120F] group-hover:text-[#C2A477]">
                         {pick(chap.title)}
                       </p>
-                      <p className="mt-1 text-xs leading-relaxed text-[#806747]">
+                      <p className="mt-1 text-xs leading-relaxed text-[#594630]">
                         {pick(chap.subtitle)}
                       </p>
                     </Link>
@@ -483,31 +517,77 @@ export function Header() {
               </button>
             </div>
 
-            <nav className="flex flex-1 flex-col items-center justify-center gap-5 px-6 py-10 text-center">
-              {[
-                { to: '/shop', label: t('navShop') },
-                { to: '/new-arrivals', label: t('newArrivals') },
-                ...COLLECTIONS.map((c) => ({
-                  to: `/collections/${c.slug}`,
-                  label: pick(c.name),
-                })),
-                { to: '/craftsmanship', label: t('navCraft') },
-                { to: '/bespoke', label: t('navBespoke') },
-                { to: '/our-story', label: t('navStory') },
-                { to: '/compare', label: t('compareCreations') },
-                { to: '/wishlist', label: t('wishlist') },
-                { to: '/account', label: t('account') },
-                { to: '/contact', label: t('navContact') },
-              ].map((item) => (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="font-display text-2xl text-[#F8F4EC] transition-colors hover:text-[#C2A477]"
-                >
-                  {item.label}
-                </Link>
-              ))}
+            <nav aria-label="Mobile menu" className="flex-1 space-y-8 px-6 py-8 text-center">
+              <div>
+                <p className="eyebrow mb-3 text-[0.62rem] text-[#C2A477]">
+                  {t('navCollections')}
+                </p>
+                <div className="flex flex-col items-center gap-1">
+                  {[
+                    { to: '/shop', label: t('navShop') },
+                    { to: '/new-arrivals', label: t('newArrivals') },
+                    ...COLLECTIONS.map((c) => ({
+                      to: `/collections/${c.slug}`,
+                      label: pick(c.name),
+                    })),
+                  ].map((item) => (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex min-h-[44px] items-center justify-center font-display text-2xl text-[#F8F4EC] transition-colors hover:text-[#C2A477]"
+                    >
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+
+              <div className="border-t border-[#F8F4EC]/10 pt-6">
+                <p className="eyebrow mb-3 text-[0.62rem] text-[#C2A477]">
+                  {t('footerMaison')}
+                </p>
+                <div className="flex flex-col items-center gap-1">
+                  {[
+                    { to: '/bespoke', label: t('navBespoke') },
+                    { to: '/craftsmanship', label: t('navCraft') },
+                    { to: '/our-story', label: t('navStory') },
+                  ].map((item) => (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex min-h-[44px] items-center justify-center font-display text-xl text-[#F8F4EC] transition-colors hover:text-[#C2A477]"
+                    >
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+
+              <div className="border-t border-[#F8F4EC]/10 pt-6">
+                <p className="eyebrow mb-3 text-[0.62rem] text-[#C2A477]">
+                  {t('footerClient')}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+                  {[
+                    { to: '/track-order', label: t('trackOrder') },
+                    { to: '/wishlist', label: t('wishlist') },
+                    { to: '/compare', label: t('compareCreations') },
+                    { to: '/account', label: t('account') },
+                    { to: '/contact', label: t('navContact') },
+                  ].map((item) => (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex min-h-[44px] items-center justify-center px-2 text-sm text-[#E8DCC8] transition-colors hover:text-[#C2A477]"
+                    >
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
+              </div>
             </nav>
 
             <div className="border-t border-[#F8F4EC]/10 px-6 py-5 text-center">
@@ -515,16 +595,16 @@ export function Header() {
                 <button
                   type="button"
                   onClick={() => setLang(lang === 'en' ? 'ar' : 'en')}
-                  className="eyebrow text-[#C2A477] cursor-pointer"
+                  className="eyebrow min-h-[44px] px-3 text-[#C2A477] cursor-pointer"
                 >
                   {t('langSwitch')}
                 </button>
-                <span className="text-[#806747]">·</span>
+                <span className="text-[#C2A477]/60">·</span>
                 <select
                   aria-label={t('regionLabel')}
                   value={regionCode}
                   onChange={(e) => setRegionCode(e.target.value)}
-                  className="bg-transparent text-xs text-[#E8DCC8] outline-none"
+                  className="min-h-[44px] bg-transparent text-xs text-[#E8DCC8] outline-none"
                 >
                   {INTERNATIONAL_REGIONS.map((r) => (
                     <option key={r.code} value={r.code} className="bg-[#14120F]">
@@ -532,12 +612,12 @@ export function Header() {
                     </option>
                   ))}
                 </select>
-                <span className="text-[#806747]">·</span>
+                <span className="text-[#C2A477]/60">·</span>
                 <select
                   aria-label={t('currencyLabel')}
                   value={currencyCode}
                   onChange={(e) => setCurrencyCode(e.target.value as CurrencyCode)}
-                  className="bg-transparent text-xs text-[#C2A477] outline-none"
+                  className="min-h-[44px] bg-transparent text-xs text-[#C2A477] outline-none"
                 >
                   {CURRENCIES.map((c) => (
                     <option key={c.code} value={c.code} className="bg-[#14120F]">
@@ -571,33 +651,52 @@ export function Header() {
               className="border-b border-[#E8DCC8] bg-[#F8F4EC] px-6 py-8 md:px-10"
             >
               <div className="mx-auto max-w-5xl">
-                <div className="flex items-center gap-4 border-b border-[#14120F] pb-3">
-                  <Search className="h-5 w-5 text-[#806747]" strokeWidth={1.35} />
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const q = searchQuery.trim();
+                    closeSearch();
+                    navigate(q ? `/shop?q=${encodeURIComponent(q)}` : '/shop');
+                  }}
+                  className="flex items-center gap-4 border-b border-[#14120F] pb-3"
+                >
+                  <Search className="h-5 w-5 shrink-0 text-[#594630]" strokeWidth={1.35} />
                   <input
+                    ref={searchInputRef}
                     type="search"
-                    autoFocus
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={t('searchPrompt')}
                     aria-label={t('search')}
-                    className="w-full bg-transparent font-display text-2xl text-[#14120F] outline-none placeholder:text-[#806747]"
+                    className="w-full bg-transparent font-display text-2xl text-[#14120F] outline-none placeholder:text-[#594630]"
                   />
                   <button
                     type="button"
                     onClick={closeSearch}
                     aria-label={t('close')}
-                    className="flex h-10 w-10 items-center justify-center text-[#14120F] hover:text-[#C2A477] cursor-pointer"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center text-[#14120F] hover:text-[#C2A477] cursor-pointer"
                   >
                     <X className="h-5 w-5" strokeWidth={1.35} />
                   </button>
+                </form>
+
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                  <p className="eyebrow text-[#594630]">
+                    {searchQuery.trim() ? `${searchResults.length} ${t('pieces')}` : t('searchSuggestions')}
+                  </p>
+                  {searchQuery.trim() && searchResults.length > 0 && (
+                    <Link
+                      to={`/shop?q=${encodeURIComponent(searchQuery.trim())}`}
+                      onClick={closeSearch}
+                      className="eyebrow text-[0.65rem] text-[#14120F] underline underline-offset-4 hover:text-[#594630]"
+                    >
+                      {t('viewAllResults')} ({searchResults.length}) →
+                    </Link>
+                  )}
                 </div>
 
-                <p className="eyebrow mt-6 text-[#806747]">
-                  {searchQuery.trim() ? `${searchResults.length} ${t('pieces')}` : t('searchSuggestions')}
-                </p>
-
                 {searchResults.length === 0 ? (
-                  <p className="mt-6 text-sm text-[#806747]">{t('noResults')}</p>
+                  <p className="mt-6 text-sm text-[#594630]">{t('noResults')}</p>
                 ) : (
                   <div className="mt-6 grid grid-cols-2 gap-6 sm:grid-cols-4">
                     {searchResults.slice(0, 4).map((item) => (
@@ -617,7 +716,7 @@ export function Header() {
                         <p className="mt-3 font-display text-lg text-[#14120F]" dir="ltr">
                           {item.name}
                         </p>
-                        <p className="mt-1 tabular-nums text-xs text-[#806747]">
+                        <p className="mt-1 tabular-nums text-xs text-[#594630]">
                           {formatPrice(item.price)}
                         </p>
                       </Link>
@@ -652,14 +751,14 @@ export function Header() {
             >
               <div className="flex items-center justify-between border-b border-[#E8DCC8] px-6 py-5">
                 <div>
-                  <p className="eyebrow text-[#806747]">MAISON SHAMIMA</p>
+                  <p className="eyebrow text-[#594630]">MAISON SHAMIMA</p>
                   <h2 className="mt-1 font-display text-2xl">{t('bagTitle')}</h2>
                 </div>
                 <button
                   type="button"
                   onClick={closeBag}
                   aria-label={t('close')}
-                  className="flex h-10 w-10 items-center justify-center text-[#14120F] hover:text-[#C2A477] cursor-pointer"
+                  className="flex h-11 w-11 items-center justify-center text-[#14120F] hover:text-[#C2A477] cursor-pointer"
                 >
                   <X className="h-5 w-5" strokeWidth={1.35} />
                 </button>
@@ -669,7 +768,7 @@ export function Header() {
                 {lines.length === 0 ? (
                   <div className="py-16 text-center">
                     <BrandWordmark variant="crest" tone="dark" />
-                    <p className="mt-6 text-sm text-[#806747]">{t('bagEmpty')}</p>
+                    <p className="mt-6 text-sm text-[#594630]">{t('bagEmpty')}</p>
                     <Link
                       to="/shop"
                       onClick={closeBag}
@@ -681,7 +780,7 @@ export function Header() {
                 ) : (
                   <ul className="divide-y divide-[#E8DCC8]">
                     {lines.map((line) => {
-                      const product = getProductBySlug(line.slug);
+                      const product = getProductBySlugLive(line.slug);
                       if (!product) return null;
                       const chosenColour = line.colour || product.colour;
                       const chosenCode =
@@ -762,11 +861,11 @@ export function Header() {
                                   onClick={() =>
                                     setQty(line.slug, line.size, line.qty - 1, line.colour)
                                   }
-                                  className="flex h-8 w-8 items-center justify-center text-[#14120F] hover:bg-[#E8DCC8]/45 cursor-pointer"
+                                  className="flex h-11 w-11 items-center justify-center text-[#14120F] hover:bg-[#E8DCC8]/45 cursor-pointer"
                                 >
-                                  <Minus className="h-3 w-3" />
+                                  <Minus className="h-3.5 w-3.5" />
                                 </button>
-                                <span className="w-7 text-center tabular-nums text-xs">
+                                <span className="w-8 text-center tabular-nums text-xs">
                                   {line.qty}
                                 </span>
                                 <button
@@ -775,9 +874,9 @@ export function Header() {
                                   onClick={() =>
                                     setQty(line.slug, line.size, line.qty + 1, line.colour)
                                   }
-                                  className="flex h-8 w-8 items-center justify-center text-[#14120F] hover:bg-[#E8DCC8]/45 cursor-pointer"
+                                  className="flex h-11 w-11 items-center justify-center text-[#14120F] hover:bg-[#E8DCC8]/45 cursor-pointer"
                                 >
-                                  <Plus className="h-3 w-3" />
+                                  <Plus className="h-3.5 w-3.5" />
                                 </button>
                               </div>
                               <button
@@ -785,7 +884,7 @@ export function Header() {
                                 onClick={() =>
                                   removeFromBag(line.slug, line.size, line.colour)
                                 }
-                                className="text-xs text-[#806747] underline underline-offset-4 hover:text-[#14120F] cursor-pointer"
+                                className="text-xs text-[#594630] underline underline-offset-4 hover:text-[#14120F] cursor-pointer"
                               >
                                 {t('remove')}
                               </button>
@@ -825,6 +924,13 @@ export function Header() {
                     >
                       {t('proceedToCheckout')}
                     </Link>
+                    <Link
+                      to="/bag"
+                      onClick={closeBag}
+                      className={luxButtonClass('outline', 'w-full')}
+                    >
+                      {t('viewBag')}
+                    </Link>
                     {bagWhatsAppUrl && (
                       <a
                         href={bagWhatsAppUrl}
@@ -852,18 +958,11 @@ export function Header() {
                           });
                           closeBag();
                         }}
-                        className={luxButtonClass('outline', 'w-full')}
+                        className="mt-1 block text-center text-xs text-[#594630] underline underline-offset-4 hover:text-[#14120F]"
                       >
-                        {t('placeOrder')}
+                        {t('askConcierge')}
                       </a>
                     )}
-                    <Link
-                      to="/bag"
-                      onClick={closeBag}
-                      className="mt-1 block text-center text-xs text-[#594630] underline underline-offset-4 hover:text-[#14120F]"
-                    >
-                      {t('viewBag')}
-                    </Link>
                   </div>
                 </div>
               )}

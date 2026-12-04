@@ -37,18 +37,18 @@ export interface WhatsAppConfig {
  */
 export const DEFAULT_WHATSAPP_CONFIG: WhatsAppConfig = {
   enabled: true,
-  showLabel: true,
-  labelText: 'CHAT WITH OUR PRIVATE CLIENT TEAM',
+  showLabel: false,
+  labelText: 'Private Concierge',
   productSpecificEnquiry: true,
   contactNumber: '918828154785',
   welcomeMessage:
-    'Hello Maison Shamima, I would like to speak with your Private Client Team.',
+    'Hello Maison Shamima, I would like to speak with a Private Client Advisor.',
   position: 'bottom-right',
   enabledPages: {
     home: true,
     shop: true,
     collections: true,
-    product: true,
+    product: false, // Product pages include a dedicated inline WhatsApp enquiry CTA
     bespoke: true,
     contact: true,
     bag: false, // Keeps mobile checkout CTA completely unobstructed
